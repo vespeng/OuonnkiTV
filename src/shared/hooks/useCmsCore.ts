@@ -23,6 +23,7 @@ function getCmsClient(config?: CmsClientConfig): CmsClient {
   const { network } = useSettingStore.getState()
   const normalizedProxyUrl = normalizeProxyPrefix(network.proxyUrl)
   const networkKey = [
+    network.defaultTimeout,
     network.concurrencyLimit,
     network.isProxyEnabled ? 'proxy' : 'direct',
     network.isProxyEnabled ? normalizedProxyUrl : '',
@@ -41,6 +42,7 @@ function getCmsClient(config?: CmsClientConfig): CmsClient {
         ? createUrlPrefixProxyStrategy(normalizedProxyUrl)
         : createDirectStrategy(),
       concurrencyLimit: network.concurrencyLimit,
+      defaultTimeout: network.defaultTimeout,
       ...config,
     })
   }
@@ -94,7 +96,7 @@ export interface UseAggregatedSearchReturn extends AggregatedSearchState {
 export function useAggregatedSearch(config?: CmsClientConfig): UseAggregatedSearchReturn {
   const networkKey = useSettingStore(
     state =>
-      `${state.network.concurrencyLimit}|${state.network.isProxyEnabled}|${state.network.proxyUrl}`,
+      `${state.network.defaultTimeout}|${state.network.concurrencyLimit}|${state.network.isProxyEnabled}|${state.network.proxyUrl}`,
   )
   const client = useMemo(() => {
     void networkKey
@@ -221,7 +223,7 @@ export interface UseVideoDetailReturn extends VideoDetailState {
 export function useVideoDetail(config?: CmsClientConfig): UseVideoDetailReturn {
   const networkKey = useSettingStore(
     state =>
-      `${state.network.concurrencyLimit}|${state.network.isProxyEnabled}|${state.network.proxyUrl}`,
+      `${state.network.defaultTimeout}|${state.network.concurrencyLimit}|${state.network.isProxyEnabled}|${state.network.proxyUrl}`,
   )
   const client = useMemo(() => {
     void networkKey
@@ -287,7 +289,7 @@ export function useVideoDetail(config?: CmsClientConfig): UseVideoDetailReturn {
 export function useCmsClient(config?: CmsClientConfig): CmsClient {
   const networkKey = useSettingStore(
     state =>
-      `${state.network.concurrencyLimit}|${state.network.isProxyEnabled}|${state.network.proxyUrl}`,
+      `${state.network.defaultTimeout}|${state.network.concurrencyLimit}|${state.network.isProxyEnabled}|${state.network.proxyUrl}`,
   )
   return useMemo(() => {
     void networkKey
@@ -314,7 +316,7 @@ export interface CmsVideoListState {
 export function useCmsVideoList(source: VideoSource | null, config?: CmsClientConfig): CmsVideoListState {
   const networkKey = useSettingStore(
     state =>
-      `${state.network.concurrencyLimit}|${state.network.isProxyEnabled}|${state.network.proxyUrl}`,
+      `${state.network.defaultTimeout}|${state.network.concurrencyLimit}|${state.network.isProxyEnabled}|${state.network.proxyUrl}`,
   )
   const client = useMemo(() => {
     void networkKey

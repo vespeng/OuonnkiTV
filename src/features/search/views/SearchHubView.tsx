@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useEffect, useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X } from 'lucide-react'
@@ -31,19 +31,6 @@ export default function SearchHubView() {
   // 搜索模式状态 - 直接从 URL 获取，作为 Single Source of Truth
   const mode: SearchMode = normalizeSearchMode(modeParam, tmdbEnabled)
   const defaultMode = tmdbEnabled ? 'tmdb' : 'direct'
-
-  const [isDirectCentered, setIsDirectCentered] = useState(false)
-
-  // 延迟应用居中样式，等待大家都在搜出现后再下滑
-  useEffect(() => {
-    const shouldBeCentered = mode === 'direct' && !query
-    if (shouldBeCentered) {
-      const timer = setTimeout(() => setIsDirectCentered(true), 400)
-      return () => clearTimeout(timer)
-    } else {
-      setIsDirectCentered(false)
-    }
-  }, [mode, query])
 
   // 搜索历史写入收敛到显式搜索动作，避免 URL 被动同步导致冗余写入
   const { addSearchHistoryItem } = useSearchStore()
@@ -107,9 +94,7 @@ export default function SearchHubView() {
   }, [setSearchParams])
 
   return (
-    <div
-      className={`flex flex-col gap-6 p-4 pb-8 transition-all duration-300 ${isDirectCentered ? 'min-h-[60vh] justify-center' : ''}`}
-    >
+    <div className="flex flex-col gap-6 p-4 pb-8">
       {/* 搜索区域 */}
       <motion.div
         layout

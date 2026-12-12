@@ -2,8 +2,12 @@ import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import { type VideoItem, type SearchResultEvent, type Pagination, type VideoSource } from '@ouonnki/cms-core'
 import { useApiStore } from '@/shared/store/apiStore'
 import { useCmsClient } from '@/shared/hooks'
-import { PaginationConfig } from '@/shared/config/video.config'
-import { getSourcesToFetch, type SourcePaginationInfo } from './directSearch.utils'
+import { useSettingStore } from '@/shared/store/settingStore'
+import {
+  getSourcesToFetch,
+  sortBySourceHitRate,
+  type SourcePaginationInfo,
+} from './directSearch.utils'
 
 export function useDirectSearch() {
   const [directResults, setDirectResults] = useState<VideoItem[]>([])
@@ -28,6 +32,8 @@ export function useDirectSearch() {
   const [successfulSourcesInCurrentPage, setSuccessfulSourcesInCurrentPage] = useState<Set<string>>(new Set())
   // 新增：请求版本号，用于处理竞态条件
   const requestVersionRef = useRef(0)
+  // 各源本次搜索的标题命中率，用于把相关性高的源排在前面
+  const sourceHitRateRef = useRef<Map<string, number>>(new Map())
 
   const { videoAPIs } = useApiStore()
   const cmsClient = useCmsClient()
@@ -53,6 +59,7 @@ export function useDirectSearch() {
     if (page === 1) {
       setDirectResults([])
       sourcePaginationCacheRef.current.clear()
+      sourceHitRateRef.current.clear()
       setCompletedSourcesInCurrentPage(new Set())
       setSuccessfulSourcesInCurrentPage(new Set())
     } else {
@@ -102,7 +109,7 @@ export function useDirectSearch() {
         })
       }
       timeOutTimer.current = null
-    }, PaginationConfig.maxRequestTimeout)
+    }, useSettingStore.getState().network.defaultTimeout)
 
     // 用于累积分页信息
     const paginationMap = new Map<string, Pagination>()
@@ -149,9 +156,14 @@ export function useDirectSearch() {
         }
       }
 
+      if (event.matchStats && event.source?.id) {
+        const { total, matched } = event.matchStats
+        sourceHitRateRef.current.set(event.source.id, total > 0 ? matched / total : 0)
+      }
+
       setDirectResults(prev => {
-        // 累积所有源的结果
-        return [...prev, ...event.items]
+        // 累积所有源的结果，命中率高的源排前面
+        return sortBySourceHitRate([...prev, ...event.items], sourceHitRateRef.current)
       })
 
       // 记录成功返回结果的源（有结果的源才算成功）
@@ -278,6 +290,7 @@ export function useDirectSearch() {
     setSuccessfulSourcesInCurrentPage(new Set())
     sourcesToFetchRef.current = []
     sourcePaginationCacheRef.current.clear()
+    sourceHitRateRef.current.clear()
   }, [])
 
   // Cleanup on unmount

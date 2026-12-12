@@ -155,7 +155,6 @@ export const useApiStore = create<ApiStore>()(
             if (envSources.length > 0) {
               const store = toSourceStore(state)
               const { store: newStore } = importSources(store, envSources, {
-                defaultTimeout: useSettingStore.getState().network.defaultTimeout,
                 defaultRetry: useSettingStore.getState().network.defaultRetry,
                 skipInvalid: true,
               })
@@ -173,7 +172,6 @@ export const useApiStore = create<ApiStore>()(
               id: api.id || uuidv4(),
             }))
             const { store: newStore } = importSources(store, apisWithIds, {
-              defaultTimeout: useSettingStore.getState().network.defaultTimeout,
               defaultRetry: useSettingStore.getState().network.defaultRetry,
               skipInvalid: true,
             })
@@ -246,7 +244,7 @@ export const useApiStore = create<ApiStore>()(
       })),
       {
         name: 'ouonnki-tv-api-store',
-        version: 6,
+        version: 8,
         migrate: (persistedState: unknown, version: number) => {
           const state = persistedState as Partial<ApiState>
 
@@ -262,6 +260,16 @@ export const useApiStore = create<ApiStore>()(
                 retry: DEFAULT_SETTINGS.network.defaultRetry,
                 updatedAt: new Date(),
               })) || []
+          }
+
+          // 旧版本把默认超时写入源，清理后由全局设置统一控制
+          if (version < 8) {
+            state.videoAPIs =
+              state.videoAPIs?.map(api =>
+                api.timeout === 3000 || api.timeout === 8000
+                  ? { ...api, timeout: undefined }
+                  : api,
+              ) || []
           }
 
           return state

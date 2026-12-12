@@ -45,6 +45,8 @@ export interface SearchResultEvent {
   isIncremental: boolean
   /** 分页信息 */
   pagination?: Pagination
+  /** 匹配统计：命中标题关键词的数量，用于按源相关性排序 */
+  matchStats?: { total: number; matched: number }
 }
 
 /**

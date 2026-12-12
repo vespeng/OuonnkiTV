@@ -126,7 +126,7 @@ export const useSettingStore = create<SettingStore>()(
       })),
       {
         name: 'ouonnki-tv-setting-store',
-        version: 14,
+        version: 16,
         migrate: (persistedState: unknown, version: number) => {
           const state = persistedState as Record<string, unknown>
           if (version < 2 && state.playback) {
@@ -216,6 +216,14 @@ export const useSettingStore = create<SettingStore>()(
               system.tmdbApiToken = DEFAULT_SETTINGS.system.tmdbApiToken
             }
             state.system = system
+          }
+          if (version < 16) {
+            // 旧默认超时统一提升至当前默认值
+            const network = (state.network ?? {}) as Record<string, unknown>
+            if (network.defaultTimeout === 3000 || network.defaultTimeout === 8000) {
+              network.defaultTimeout = DEFAULT_SETTINGS.network.defaultTimeout
+            }
+            state.network = network
           }
           return state
         },

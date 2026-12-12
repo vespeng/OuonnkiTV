@@ -47,7 +47,7 @@ function mapToSubscriptionSources(
   subscriptionId: string,
   rawSources: Partial<VideoSource>[],
 ): VideoSource[] {
-  const { defaultTimeout, defaultRetry } = useSettingStore.getState().network
+  const { defaultRetry } = useSettingStore.getState().network
   return rawSources
     .filter(s => s.name && s.url)
     .map((source, index) => ({
@@ -55,7 +55,7 @@ function mapToSubscriptionSources(
       name: source.name!,
       url: source.url!,
       detailUrl: source.detailUrl || source.url,
-      timeout: source.timeout ?? defaultTimeout,
+      timeout: source.timeout,
       retry: source.retry ?? defaultRetry,
       isEnabled: source.isEnabled ?? true,
       updatedAt: new Date(),

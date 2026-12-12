@@ -72,7 +72,7 @@ export const DEFAULT_CLIENT_CONFIG: Required<
   Omit<CmsClientConfig, 'requestAdapter' | 'proxyStrategy'>
 > = {
   apiConfig: DEFAULT_API_CONFIG,
-  defaultTimeout: 10000,
+  defaultTimeout: 15000,
   defaultRetry: 3,
   concurrencyLimit: 3,
   m3u8Pattern: DEFAULT_M3U8_PATTERN,

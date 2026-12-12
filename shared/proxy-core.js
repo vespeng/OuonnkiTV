@@ -50,18 +50,21 @@ export function parseProxyError(error) {
 }
 
 export async function handleProxyRequest(targetUrl) {
+  let parsedUrl
   try {
-    new URL(targetUrl)
+    parsedUrl = new URL(targetUrl)
   } catch {
     throw new Error('Invalid URL format')
   }
 
   const timeoutMs = getProxyTimeoutMs()
-  return fetch(targetUrl, {
+  return fetch(parsedUrl.toString(), {
     headers: {
       'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
       Accept: 'application/json, text/plain, */*',
+      // 部分采集站校验来源页，缺失时返回 403
+      Referer: `${parsedUrl.origin}/`,
     },
     signal: AbortSignal.timeout(timeoutMs),
   })

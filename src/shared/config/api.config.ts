@@ -66,7 +66,7 @@ export const parseVideoSources = (sources: VideoSourceConfig[]): VideoApi[] => {
         detailUrl: source.detailUrl || source.url,
         isEnabled: source.isEnabled ?? true,
         updatedAt: source.updatedAt ? new Date(source.updatedAt) : new Date(),
-        timeout: source.timeout ?? DEFAULT_SETTINGS.network.defaultTimeout,
+        timeout: source.timeout,
         retry: source.retry ?? DEFAULT_SETTINGS.network.defaultRetry,
       } as VideoApi
     })

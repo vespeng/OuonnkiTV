@@ -7,7 +7,7 @@ const DEFAULT_TMDB_IMAGE_BASE_URL = 'https://image.tmdb.org/t/p/'
 
 export const DEFAULT_SETTINGS = {
   network: {
-    defaultTimeout: envSettings?.network?.defaultTimeout ?? 3000,
+    defaultTimeout: envSettings?.network?.defaultTimeout ?? 15000,
     defaultRetry: envSettings?.network?.defaultRetry ?? 3,
     concurrencyLimit: envSettings?.network?.concurrencyLimit ?? 3,
     isProxyEnabled: envSettings?.network?.isProxyEnabled ?? true,

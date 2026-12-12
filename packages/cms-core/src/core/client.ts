@@ -117,13 +117,14 @@ export function createCmsClient(config?: CmsClientConfig): CmsClient {
         total,
       })
     },
-    onResult: (items, source, pagination) => {
+    onResult: (items, source, pagination, matchStats) => {
       emitter.emit({
         type: 'search:result',
         source,
         items,
         isIncremental: true,
         pagination,
+        matchStats,
       })
     },
   })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { VideoSource } from '@ouonnki/cms-core'
-import { getSourcesToFetch } from './directSearch.utils'
+import type { VideoItem, VideoSource } from '@ouonnki/cms-core'
+import { getSourcesToFetch, sortBySourceHitRate } from './directSearch.utils'
 
 function createSource(id: string): VideoSource {
   return {
@@ -34,5 +34,44 @@ describe('getSourcesToFetch', () => {
 
     expect(result.map(item => item.id)).toEqual(['b', 'c'])
     expect(result).toHaveLength(2)
+  })
+})
+
+function createItem(id: string, sourceCode: string): VideoItem {
+  return { vod_id: id, vod_name: id, source_code: sourceCode }
+}
+
+describe('sortBySourceHitRate', () => {
+  it('命中率高的源结果排在前面', () => {
+    const items = [createItem('1', 'low'), createItem('2', 'high'), createItem('3', 'high')]
+    const hitRates = new Map([
+      ['low', 0.2],
+      ['high', 1],
+    ])
+
+    const result = sortBySourceHitRate(items, hitRates)
+
+    expect(result.map(item => item.vod_id)).toEqual(['2', '3', '1'])
+  })
+
+  it('命中率相同时保持原始顺序', () => {
+    const items = [createItem('1', 'a'), createItem('2', 'b'), createItem('3', 'a')]
+    const hitRates = new Map([
+      ['a', 0.5],
+      ['b', 0.5],
+    ])
+
+    const result = sortBySourceHitRate(items, hitRates)
+
+    expect(result.map(item => item.vod_id)).toEqual(['1', '2', '3'])
+  })
+
+  it('未记录命中率的源视为最低优先级', () => {
+    const items = [createItem('1', 'unknown'), createItem('2', 'known')]
+    const hitRates = new Map([['known', 0.1]])
+
+    const result = sortBySourceHitRate(items, hitRates)
+
+    expect(result.map(item => item.vod_id)).toEqual(['2', '1'])
   })
 })

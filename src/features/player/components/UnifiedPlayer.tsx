@@ -69,6 +69,9 @@ interface PlayerTransientNotice {
   progress: number
 }
 
+// 网页全屏挂载到 body，避免受页面容器的 transform/filter 影响
+Artplayer.FULLSCREEN_WEB_IN_BODY = true
+
 const m3u8Processor = createM3u8Processor({ filterAds: true })
 type HlsConstructor = typeof import('hls.js')['default']
 const BETTER_SOURCE_NOTICE_DURATION = 8000
@@ -124,6 +127,13 @@ const buildDetailRequestKey = (sourceCode: string, vodId: string) => `${sourceCo
 
 const isTouchDevice = () =>
   window.matchMedia('(hover: none) and (pointer: coarse)').matches || navigator.maxTouchPoints > 0
+
+const destroyPlayer = (art: Artplayer) => {
+  if (art.fullscreenWeb) {
+    art.fullscreenWeb = false
+  }
+  art.destroy(false)
+}
 
 const stripHtmlTags = (value: string) => {
   const stripped = value
@@ -704,8 +714,8 @@ export default function UnifiedPlayer() {
   useEffect(() => {
     if (!detail?.episodes || !detail.episodes[selectedEpisode] || !containerRef.current) return
 
-    if (playerRef.current && playerRef.current.destroy) {
-      playerRef.current.destroy(false)
+    if (playerRef.current && !playerRef.current.isDestroy) {
+      destroyPlayer(playerRef.current)
     }
 
     const isMobileDevice = isTouchDevice()
@@ -737,7 +747,7 @@ export default function UnifiedPlayer() {
       playbackRate: true,
       aspectRatio: true,
       fullscreen: true,
-      fullscreenWeb: !isMobileDevice,
+      fullscreenWeb: true,
       lock: isMobileDevice,
       gesture: false,
       fastForward: false,
@@ -806,11 +816,9 @@ export default function UnifiedPlayer() {
 
       const fullscreenControl = art.controls['fullscreen'] as HTMLElement | undefined
       const fullscreenWebControl = art.controls['fullscreenWeb'] as HTMLElement | undefined
-      const preferredFullscreenControl = isMobileNow
-        ? (fullscreenControl ?? fullscreenWebControl)
-        : (fullscreenControl ?? fullscreenWebControl)
+      const preferredFullscreenControl = fullscreenControl ?? fullscreenWebControl
       const rightControls = Array.from(
-        art.template.$controlsRight.querySelectorAll<HTMLElement>('.art-control'),
+        art.template.$controlsRight?.querySelectorAll<HTMLElement>('.art-control') ?? [],
       )
 
       if (isMobileNow && !isFullscreenActive) {
@@ -828,6 +836,29 @@ export default function UnifiedPlayer() {
 
       syncFullscreenMiniProgressBar()
     }
+
+    let lastVideoClickTime = 0
+    const handleNativeFullscreenIntent = (event: MouseEvent) => {
+      if (!art.fullscreenWeb) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+
+      if (target.closest('.art-control-fullscreen')) {
+        art.fullscreenWeb = false
+        return
+      }
+
+      if (target.closest('video')) {
+        const now = Date.now()
+        const isDoubleClick = now - lastVideoClickTime <= Artplayer.DBCLICK_TIME
+        lastVideoClickTime = now
+        if (isDoubleClick) {
+          art.fullscreenWeb = false
+          lastVideoClickTime = 0
+        }
+      }
+    }
+    art.template.$player.addEventListener('click', handleNativeFullscreenIntent, true)
 
     const handleControlViewportChange = _.throttle(() => {
       syncMobileControlBar()
@@ -973,8 +1004,7 @@ export default function UnifiedPlayer() {
         let isMini = false
         const VISIBILITY_GAP = 50
         const applyMiniPosition = () => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const miniEl = (playerRef.current as any)?.template?.$mini as HTMLElement | undefined
+          const miniEl = art.template.$mini
           if (!miniEl) return
 
           const isMobile = window.matchMedia('(max-width: 639px)').matches
@@ -1000,7 +1030,7 @@ export default function UnifiedPlayer() {
         }, 120)
 
         const checkVisibility = _.throttle(() => {
-          if (!playerRef.current) return
+          if (art.isDestroy || art.fullscreen || art.fullscreenWeb) return
 
           const scrollRect = scrollViewport.getBoundingClientRect()
           const sectionRect = playerSection.getBoundingClientRect()
@@ -1014,11 +1044,11 @@ export default function UnifiedPlayer() {
             // 进入迷你模式前固定 section 高度，防止 fixed 定位导致布局塌陷
             playerSection.style.minHeight = `${sectionRect.height}px`
             isMini = true
-            playerRef.current.mini = true
+            art.mini = true
             requestAnimationFrame(applyMiniPosition)
           } else if (isVisible && isMini) {
             isMini = false
-            playerRef.current.mini = false
+            art.mini = false
             playerSection.style.minHeight = ''
           }
         }, 200)
@@ -1033,8 +1063,8 @@ export default function UnifiedPlayer() {
           scrollViewport.removeEventListener('scroll', checkVisibility)
           window.removeEventListener('resize', handleViewportChange)
           window.removeEventListener('orientationchange', handleViewportChange)
-          if (playerRef.current) {
-            playerRef.current.mini = false
+          if (!art.isDestroy) {
+            art.mini = false
           }
           playerSection.style.minHeight = ''
         }
@@ -1047,13 +1077,16 @@ export default function UnifiedPlayer() {
       handleControlViewportChange.cancel()
       window.removeEventListener('resize', handleControlViewportChange)
       window.removeEventListener('orientationchange', handleControlViewportChange)
+      art.template.$player.removeEventListener('click', handleNativeFullscreenIntent, true)
       art.off('fullscreen', syncMobileControlBar)
       art.off('fullscreenWeb', syncMobileControlBar)
-      if (playerRef.current && playerRef.current.destroy) {
+      if (!art.isDestroy) {
         addHistorySnapshot()
         setActiveArt(current => (current === art ? null : current))
-        playerRef.current.destroy(false)
-        playerRef.current = null
+        destroyPlayer(art)
+        if (playerRef.current === art) {
+          playerRef.current = null
+        }
       }
     }
   }, [

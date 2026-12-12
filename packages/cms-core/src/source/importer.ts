@@ -23,15 +23,13 @@ export function importSources(
   store: SourceStore,
   sources: Partial<VideoSource>[],
   options?: {
-    /** 默认超时时间 */
-    defaultTimeout?: number
     /** 默认重试次数 */
     defaultRetry?: number
     /** 是否跳过验证失败的源 */
     skipInvalid?: boolean
   },
 ): { store: SourceStore; result: ImportResult } {
-  const { defaultTimeout = 3000, defaultRetry = 3, skipInvalid = true } = options || {}
+  const { defaultRetry = 3, skipInvalid = true } = options || {}
 
   let newStore = store
   let imported = 0
@@ -58,7 +56,7 @@ export function importSources(
       name: source.name!,
       url: source.url!,
       detailUrl: source.detailUrl || source.url,
-      timeout: source.timeout ?? defaultTimeout,
+      timeout: source.timeout,
       retry: source.retry ?? defaultRetry,
       isEnabled: source.isEnabled ?? true,
       updatedAt: source.updatedAt || new Date(),

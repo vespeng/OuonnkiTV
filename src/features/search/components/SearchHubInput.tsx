@@ -124,15 +124,11 @@ export function SearchHubInput({
     <div className={`w-full max-w-3xl ${className}`}>
       <Popover open={shouldShowDropdown}>
         <PopoverAnchor asChild>
-          <div className="relative flex w-full">
-            <Search
-              className="text-muted-foreground absolute top-1/2 left-3 -translate-y-1/2"
-              size={18}
-            />
+          <div className="relative flex w-full items-center rounded-full border border-input bg-background shadow-xs focus-within:ring-2 focus-within:ring-ring/50">
             <Input
               ref={inputRef}
               placeholder="搜索电影、剧集..."
-              className="h-11 rounded-full rounded-r-none pr-8 pl-10 text-base focus-visible:ring-1"
+              className="h-11 flex-1 border-0 bg-transparent px-3 text-base shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
               value={inputValue}
               onChange={e => handleInputChange(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -143,14 +139,15 @@ export function SearchHubInput({
               <button
                 type="button"
                 onClick={handleClear}
-                className="text-muted-foreground hover:text-foreground absolute top-1/2 right-24 -translate-y-1/2 transition-colors"
+                className="text-muted-foreground hover:text-foreground shrink-0 px-2 transition-colors"
               >
                 <X size={16} />
               </button>
             )}
             <Button
+              variant="ghost"
               disabled={inputValue.length === 0}
-              className="dark:bg-accent dark:hover:bg-accent/80 h-11 w-20 rounded-full rounded-l-none bg-gray-200 hover:bg-gray-300"
+              className="h-11 w-16 shrink-0 rounded-full hover:bg-accent"
               onClick={() => handleSearch(inputValue)}
             >
               <Search className="text-primary" size={20} />

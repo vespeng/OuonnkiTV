@@ -135,7 +135,6 @@ export default function VideoSource() {
       name: '新增源',
       url: '',
       detailUrl: '',
-      timeout: useSettingStore.getState().network.defaultTimeout || 3000,
       retry: useSettingStore.getState().network.defaultRetry || 3,
       isEnabled: true,
       updatedAt: new Date(),

@@ -38,7 +38,9 @@ const formSchema = z.object({
     .regex(/^(http|https):\/\//, '请输入有效的URL')
     .or(z.literal(''))
     .optional(),
-  timeout: z.coerce.number().min(300, '超时时间需要大于等于300ms').optional(),
+  timeout: z
+    .union([z.literal(''), z.coerce.number().min(300, '超时时间需要大于等于300ms')])
+    .optional(),
   retry: z.coerce.number().min(0, '重试次数需要大于等于0').optional(),
   updatedAt: z.coerce.date().default(() => new Date()),
   isEnabled: z.boolean().default(true),
@@ -93,7 +95,11 @@ export default function VideoSourceEditDialog({
       }
       removeVideoAPI(source.id)
     }
-    addAndUpdateVideoAPI(data)
+    // 超时留空表示跟随全局设置
+    addAndUpdateVideoAPI({
+      ...data,
+      timeout: data.timeout === '' ? undefined : data.timeout,
+    })
     toast.success('保存成功')
     onOpenChange(false)
   }
@@ -179,7 +185,7 @@ export default function VideoSourceEditDialog({
                     id="timeout"
                     type="number"
                     {...register('timeout')}
-                    placeholder="3000"
+                    placeholder="留空跟随全局"
                     className={cn(
                       errors.timeout && 'border-destructive focus-visible:ring-destructive/30',
                     )}
