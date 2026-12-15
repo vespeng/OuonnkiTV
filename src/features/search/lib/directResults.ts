@@ -33,27 +33,41 @@ function normalized(value?: string) {
     .replace(/\s+/g, ' ')
 }
 
+type WorkKind = 'movie' | 'series' | 'variety' | 'anime'
+
+/** 只按大类区分，避免「电影/动作片」「电视剧/连续剧」这类小分类差异拆开同一部作品。 */
+function workKind(category: string): WorkKind | undefined {
+  if (/动漫|番剧|动画|anime/i.test(category)) return 'anime'
+  if (/综艺|variety/i.test(category)) return 'variety'
+  if (/电视剧|连续剧|剧集|剧$|^(?:tv|series)$/i.test(category)) return 'series'
+  if (/电影|^(?:movie|film|动作片|喜剧片|爱情片|科幻片|恐怖片|剧情片|战争片|纪录片)$/i.test(category)) {
+    return 'movie'
+  }
+  return undefined
+}
+
+/** 2026、2026-01-01、2026/01/01 等非纯年份写法只取年份，避免同片被拆开。 */
+function workYear(value?: string) {
+  return String(value ?? '').match(/(?:18|19|20|21)\d{2}/)?.[0] ?? ''
+}
+
 function workIdentity(item: PlayableItem, year: string) {
   const title = normalized(item.vod_name).replace(/([\u3400-\u9fff]) (?=[\u3400-\u9fff])/g, '$1')
   const category = normalized(item.type_name)
   const text = [title, category, normalized(item.vod_remarks)].join(' ')
   if (!title || !year || !category || /预告|花絮|解说|剪辑|速看|合集|片段/.test(text)) return
 
-  const movie =
-    /电影|^(?:movie|film|动作片|喜剧片|爱情片|科幻片|恐怖片|剧情片|战争片|动画片|纪录片)$/.test(
-      category,
-    )
-  const series = /电视剧|连续剧|剧集|剧$|动漫|综艺|番剧|^(?:tv|series)$/.test(category)
+  const kind = workKind(category)
   const seasons = extractSeasonHints(text)
-  // 只有类型和季信息明确时才跨源合并。未标季的剧集不假定为第一季。
-  if (movie === series || seasons.length !== (movie ? 0 : 1)) return
-  const name = movie
+  // 只有大类和季信息明确时才跨源合并。未标季的剧集不假定为第一季。
+  if (!kind || seasons.length !== (kind === 'movie' ? 0 : 1)) return
+  const name = kind === 'movie'
     ? title
     : title
         .replace(/\s*(?:第\s*[0-9一二两三四五六七八九十〇零]+\s*季|s(?:eason)?\s*\d+)$/i, '')
         .trim()
   if (!name) return
-  return { key: JSON.stringify([name, year, category, seasons[0]]), movie }
+  return { key: JSON.stringify([name, year, kind, seasons[0]]), movie: kind === 'movie' }
 }
 
 /** 保持先到的卡片位置。单个源内同名不同 ID 的条目不能互相替换。 */
@@ -71,8 +85,7 @@ export function directResults(items: VideoItem[], filters = defaultFilters) {
     const key = JSON.stringify([item.source_code, id])
     if (seen.has(key)) continue
     seen.add(key)
-    const yearValue = normalized(item.vod_year)
-    const year = /^(18|19|20|21)\d{2}$/.test(yearValue) ? yearValue : ''
+    const year = workYear(item.vod_year)
     sources.set(item.source_code, item.source_name || item.source_code)
     if (year) years.add(year)
     const identity = filters.grouped && workIdentity(item, year)
