@@ -29,6 +29,13 @@ import {
 } from '@/shared/components/ui/collapsible'
 import type { VideoApi } from '@/shared/types'
 
+const apiPathSchema = z
+  .string()
+  .refine(value => value === '' || (value.startsWith('/') && !/\s/.test(value)), {
+    message: '路径需以 / 开头，且不能包含空格',
+  })
+  .optional()
+
 const formSchema = z.object({
   id: z.string().min(1, '视频源ID不能为空').default(uuidv4()),
   name: z.string().min(1, '视频源名称不能为空').default('视频源1'),
@@ -42,11 +49,22 @@ const formSchema = z.object({
     .union([z.literal(''), z.coerce.number().min(300, '超时时间需要大于等于300ms')])
     .optional(),
   retry: z.coerce.number().min(0, '重试次数需要大于等于0').optional(),
+  searchPath: apiPathSchema,
+  detailPath: apiPathSchema,
   updatedAt: z.coerce.date().default(() => new Date()),
   isEnabled: z.boolean().default(true),
 })
 
 type FormSchema = z.infer<typeof formSchema>
+
+function getSourceFormValues(source: VideoApi | null) {
+  if (!source) return undefined
+  return {
+    ...source,
+    searchPath: source.apiConfig?.search?.path ?? '',
+    detailPath: source.apiConfig?.detail?.path ?? '',
+  }
+}
 
 interface VideoSourceEditDialogProps {
   source: VideoApi | null
@@ -75,13 +93,13 @@ export default function VideoSourceEditDialog({
     formState: { errors },
   } = useForm<FormSchema>({
     resolver: zodResolver(formSchema) as Resolver<FormSchema>,
-    defaultValues: source ?? undefined,
+    defaultValues: getSourceFormValues(source),
   })
 
   // source 变化时重置表单
   useEffect(() => {
     if (source) {
-      reset(source)
+      reset(getSourceFormValues(source))
       setIsRandomId(false)
       setAdvancedOpen(false)
     }
@@ -95,11 +113,24 @@ export default function VideoSourceEditDialog({
       }
       removeVideoAPI(source.id)
     }
+    const { searchPath, detailPath, ...sourceData } = data
+    const apiConfig: VideoApi['apiConfig'] = {
+      ...(searchPath ? { search: { path: searchPath } } : {}),
+      ...(detailPath ? { detail: { path: detailPath } } : {}),
+    }
     // 超时留空表示跟随全局设置
-    addAndUpdateVideoAPI({
-      ...data,
+    const nextSource = {
+      ...sourceData,
       timeout: data.timeout === '' ? undefined : data.timeout,
-    })
+    }
+    addAndUpdateVideoAPI(
+      apiConfig.search || apiConfig.detail
+        ? {
+            ...nextSource,
+            apiConfig,
+          }
+        : nextSource,
+    )
     toast.success('保存成功')
     onOpenChange(false)
   }
@@ -116,8 +147,8 @@ export default function VideoSourceEditDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex flex-col gap-3 p-4 sm:right-auto sm:bottom-auto sm:max-w-md sm:p-5">
-          <DialogHeader>
+        <DialogContent className="flex flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-5">
+          <DialogHeader className="shrink-0">
             <DialogTitle>{isEditing ? '编辑视频源' : '添加视频源'}</DialogTitle>
             <DialogDescription>
               {isEditing ? '修改视频源的配置信息。' : '填写视频源基本信息后点击保存。'}
@@ -129,7 +160,7 @@ export default function VideoSourceEditDialog({
             onSubmit={handleSubmit(handleSave, () =>
               toast.error('保存失败，请检查表单填写是否正确'),
             )}
-            className=""
+            className="min-h-0 overflow-y-auto overscroll-contain px-0.5"
           >
             <div className="grid gap-3">
               {/* 名称 */}
@@ -139,11 +170,11 @@ export default function VideoSourceEditDialog({
                   id="name"
                   {...register('name')}
                   placeholder="例如：视频源1"
-                  className={cn(errors.name && 'border-destructive focus-visible:ring-destructive/30')}
+                  className={cn(
+                    errors.name && 'border-destructive focus-visible:ring-destructive/30',
+                  )}
                 />
-                {errors.name && (
-                  <p className="text-destructive text-sm">{errors.name.message}</p>
-                )}
+                {errors.name && <p className="text-destructive text-sm">{errors.name.message}</p>}
               </div>
 
               {/* URL */}
@@ -154,11 +185,11 @@ export default function VideoSourceEditDialog({
                   type="url"
                   {...register('url')}
                   placeholder="https://example.com/api"
-                  className={cn(errors.url && 'border-destructive focus-visible:ring-destructive/30')}
+                  className={cn(
+                    errors.url && 'border-destructive focus-visible:ring-destructive/30',
+                  )}
                 />
-                {errors.url && (
-                  <p className="text-destructive text-sm">{errors.url.message}</p>
-                )}
+                {errors.url && <p className="text-destructive text-sm">{errors.url.message}</p>}
               </div>
 
               {/* 详情 URL */}
@@ -218,11 +249,7 @@ export default function VideoSourceEditDialog({
                   control={control}
                   name="isEnabled"
                   render={({ field }) => (
-                    <Switch
-                      id="isEnabled"
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                    />
+                    <Switch id="isEnabled" checked={field.value} onCheckedChange={field.onChange} />
                   )}
                 />
               </div>
@@ -266,8 +293,36 @@ export default function VideoSourceEditDialog({
                         </Label>
                       </div>
                     </div>
-                    {errors.id && (
-                      <p className="text-destructive text-sm">{errors.id.message}</p>
+                    {errors.id && <p className="text-destructive text-sm">{errors.id.message}</p>}
+                  </div>
+                  <div className="mt-3 grid gap-2">
+                    <Label htmlFor="searchPath">搜索路径</Label>
+                    <Input
+                      id="searchPath"
+                      data-testid="video-source-search-path"
+                      {...register('searchPath')}
+                      placeholder="/api.php/provide/vod/?ac=videolist&wd="
+                      className={cn(
+                        errors.searchPath && 'border-destructive focus-visible:ring-destructive/30',
+                      )}
+                    />
+                    {errors.searchPath && (
+                      <p className="text-destructive text-sm">{errors.searchPath.message}</p>
+                    )}
+                  </div>
+                  <div className="mt-3 grid gap-2">
+                    <Label htmlFor="detailPath">详情路径</Label>
+                    <Input
+                      id="detailPath"
+                      data-testid="video-source-detail-path"
+                      {...register('detailPath')}
+                      placeholder="/api.php/provide/vod/?ac=detail&ids="
+                      className={cn(
+                        errors.detailPath && 'border-destructive focus-visible:ring-destructive/30',
+                      )}
+                    />
+                    {errors.detailPath && (
+                      <p className="text-destructive text-sm">{errors.detailPath.message}</p>
                     )}
                   </div>
                 </CollapsibleContent>
@@ -301,7 +356,7 @@ export default function VideoSourceEditDialog({
         onClose={() => setConfirmDeleteOpen(false)}
         onConfirm={handleDelete}
         title="确定要删除本视频源吗？"
-        description="此操作无法撤销，确认后将永久删除本视频源，请谨慎操作。"
+        description="永久删除本视频源，无法撤销。"
         confirmText="确定删除"
         isDestructive
       />

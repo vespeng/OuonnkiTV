@@ -4,14 +4,15 @@
 </h1>
 
 <p align="center">
-  现代化视频聚合搜索与播放前端
+  现代化视频聚合搜索与播放前端<br/>
+  <a href="https://watch.ouonnki.com"><strong>https://watch.ouonnki.com</strong></a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="License"/></a>
-  <img src="https://img.shields.io/badge/node-%3E%3D20-brightgreen" alt="Node.js >=20"/>
-  <img src="https://img.shields.io/badge/pnpm-%3E%3D9.15.4-blue" alt="pnpm >=9.15.4"/>
-  <img src="https://img.shields.io/badge/vite-%5E6.3.5-yellowgreen" alt="Vite"/>
+  <img src="https://img.shields.io/badge/node-%3E%3D22.19-brightgreen" alt="Node.js >=22.19"/>
+  <img src="https://img.shields.io/badge/pnpm-%3E%3D10-blue" alt="pnpm >=10"/>
+  <img src="https://img.shields.io/badge/vite-%5E6.4.6-yellowgreen" alt="Vite"/>
   <a href="https://github.com/Ouonnki/OuonnkiTV/stargazers"><img src="https://img.shields.io/github/stars/Ouonnki/OuonnkiTV?style=social" alt="GitHub stars"/></a>
 </p>
 
@@ -19,7 +20,7 @@
 
 ## ✨ 特性
 
-聚合搜索 · 流畅播放· TMDB 智能匹配 · 收藏管理 · 视频源订阅 · 观看历史 · 响应式设计 · 高性能· 多端适配· 出色的UI/UX
+同片多源搜索 · TMDB 智能匹配 · 按集检测线路 · 断流恢复 · 跳过片头片尾 · 在看更新 · 自定义首页 · 个人备份 · 可选家庭账号 · 电视遥控导航 · 直播与节目单
 
 ## 🚀 快速开始
 
@@ -34,7 +35,12 @@
 | [部署指南](docs/deployment.md) | Docker / Vercel / Cloudflare / Netlify / 本地开发 / 更新同步 |
 | [配置管理](docs/configuration.md) | 环境变量、TMDB 配置、完整配置导入 |
 | [TMDB Key 申请](docs/tmdb-key.md) | TMDB API Token 注册与获取教程 |
-| [视频源导入](docs/video-sources.md) | 导入方式、JSON 格式说明 |
+| [视频源导入与浏览](docs/video-sources.md) | 源浏览器、导入方式、JSON 格式说明 |
+| [选片、播放与追剧](docs/usage.md) | 搜索聚合、换源续播、首页栏目、备份与旧记录迁移 |
+| [家庭账号](docs/household.md) | 成员管理、来源权限与数据隔离 |
+| [离线使用](docs/offline.md) | 断网访问本地列表的条件和限制 |
+| [直播与节目单](docs/live.md) | M3U 频道、XMLTV 节目单和频道收藏 |
+| [功能路线图](docs/roadmap/README.md) | 各阶段交付范围与进度 |
 | [开发者指南](docs/development.md) | 技术栈、项目结构、代理架构、@ouonnki/cms-core |
 
 ---

@@ -7,7 +7,7 @@ import type {
   ApiPathConfig,
 } from '../types'
 import { DEFAULT_M3U8_PATTERN } from '../types'
-import { buildDetailUrl } from '../utils/url'
+import { buildDetailUrl, isValidVideoId } from '../utils/url'
 import { parsePlayUrl, extractM3u8FromContent } from './parser'
 
 /**
@@ -30,10 +30,12 @@ export async function getVideoDetail(
   id: string,
   source: VideoSource,
   config: DetailConfig,
+  signal?: AbortSignal,
 ): Promise<DetailResult> {
   const { requestAdapter, proxyStrategy, apiConfig, m3u8Pattern = DEFAULT_M3U8_PATTERN } = config
 
   try {
+    if (signal?.aborted) throw signal.reason
     if (!id) {
       return {
         success: false,
@@ -43,7 +45,7 @@ export async function getVideoDetail(
     }
 
     // 验证ID格式
-    if (!/^[\w-]+$/.test(id)) {
+    if (!isValidVideoId(id)) {
       return {
         success: false,
         episodes: [],
@@ -61,7 +63,7 @@ export async function getVideoDetail(
 
     // 使用 detailUrl 如果存在，否则使用 url
     const baseUrl = source.detailUrl || source.url
-    const detailUrl = buildDetailUrl(baseUrl, id, apiConfig)
+    const detailUrl = buildDetailUrl(baseUrl, id, apiConfig, source.apiConfig?.detail)
     const finalUrl = proxyStrategy.shouldProxy(detailUrl)
       ? proxyStrategy.applyProxy(detailUrl)
       : detailUrl
@@ -70,6 +72,7 @@ export async function getVideoDetail(
       headers: apiConfig.detail.headers,
       timeout: source.timeout,
       retry: source.retry,
+      signal,
     })
 
     if (!response.ok) {
@@ -126,7 +129,7 @@ export async function getVideoDetail(
       videoInfo,
     }
   } catch (error) {
-    console.error('详情获取错误:', error)
+    if (!signal?.aborted) console.error('详情获取错误:', error)
     return {
       success: false,
       episodes: [],

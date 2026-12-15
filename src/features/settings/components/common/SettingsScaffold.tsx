@@ -1,13 +1,14 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, useId, type ComponentProps, type ReactNode } from 'react'
+import { Input } from '@/shared/components/ui/input'
+import { Switch } from '@/shared/components/ui/switch'
+import { SelectTrigger } from '@/shared/components/ui/select'
 import { cn } from '@/shared/lib'
 
 interface SettingsPageShellProps {
   title: string
-  description: string
-  actions?: ReactNode
-  badges?: ReactNode
+  description?: string
+  action?: ReactNode
   children: ReactNode
-  showHeader?: boolean
 }
 
 interface SettingsSectionProps {
@@ -17,9 +18,7 @@ interface SettingsSectionProps {
   action?: ReactNode
   children: ReactNode
   className?: string
-  headerClassName?: string
-  variant?: 'card' | 'flat'
-  tone?: 'slate' | 'sky' | 'emerald' | 'violet' | 'amber' | 'rose' | 'cyan'
+  id?: string
 }
 
 interface SettingsItemProps {
@@ -28,34 +27,47 @@ interface SettingsItemProps {
   control?: ReactNode
   children?: ReactNode
   className?: string
-  controlClassName?: string
+}
+
+const SettingsControlContext = createContext<{ id?: string; 'aria-describedby'?: string }>({})
+
+export function SettingsInput(props: ComponentProps<typeof Input>) {
+  const field = useContext(SettingsControlContext)
+  return <Input {...props} {...field} />
+}
+
+export function SettingsSwitch(props: ComponentProps<typeof Switch>) {
+  const field = useContext(SettingsControlContext)
+  return <Switch {...props} {...field} />
+}
+
+export function SettingsSelectTrigger(props: ComponentProps<typeof SelectTrigger>) {
+  const field = useContext(SettingsControlContext)
+  return <SelectTrigger {...props} {...field} />
 }
 
 export function SettingsPageShell({
   title,
   description,
-  actions,
-  badges,
+  action,
   children,
-  showHeader = true,
 }: SettingsPageShellProps) {
-  if (!showHeader) {
-    return <div className="space-y-6">{children}</div>
-  }
-
   return (
-    <div className="space-y-6">
-      <section className="space-y-3 px-1">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="space-y-1">
-            <h1 className="text-xl font-semibold md:text-2xl">{title}</h1>
-            <p className="text-muted-foreground text-sm">{description}</p>
-          </div>
-          {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+    <div>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 lg:mb-7">
+        <div className="min-w-0 space-y-1.5">
+          <h2 className="settings-display text-[2rem] leading-tight font-semibold tracking-tight lg:text-4xl">
+            {title}
+          </h2>
+          {description ? (
+            <p className="text-muted-foreground max-w-[64ch] text-sm leading-relaxed">
+              {description}
+            </p>
+          ) : null}
         </div>
-        {badges ? <div className="mt-4 flex flex-wrap gap-2">{badges}</div> : null}
-      </section>
-      {children}
+        {action ? <div className="flex flex-wrap items-center gap-2">{action}</div> : null}
+      </header>
+      <div className="space-y-7">{children}</div>
     </div>
   )
 }
@@ -67,91 +79,38 @@ export function SettingsSection({
   action,
   children,
   className,
-  headerClassName,
-  variant = 'card',
-  tone = 'slate',
+  id,
 }: SettingsSectionProps) {
-  const toneStyles = {
-    slate: {
-      section: '',
-      line: 'from-zinc-400/28 to-transparent',
-      icon: 'bg-muted/70 text-muted-foreground ring-zinc-400/20',
-    },
-    sky: {
-      section: '',
-      line: 'from-sky-500/30 to-transparent',
-      icon: 'bg-muted/70 text-sky-700 dark:text-sky-300 ring-sky-500/25',
-    },
-    emerald: {
-      section: '',
-      line: 'from-emerald-500/30 to-transparent',
-      icon: 'bg-muted/70 text-emerald-700 dark:text-emerald-300 ring-emerald-500/25',
-    },
-    violet: {
-      section: '',
-      line: 'from-violet-500/30 to-transparent',
-      icon: 'bg-muted/70 text-violet-700 dark:text-violet-300 ring-violet-500/25',
-    },
-    amber: {
-      section: '',
-      line: 'from-amber-500/32 to-transparent',
-      icon: 'bg-muted/70 text-amber-700 dark:text-amber-300 ring-amber-500/25',
-    },
-    rose: {
-      section: '',
-      line: 'from-rose-500/30 to-transparent',
-      icon: 'bg-muted/70 text-rose-700 dark:text-rose-300 ring-rose-500/25',
-    },
-    cyan: {
-      section: '',
-      line: 'from-cyan-500/30 to-transparent',
-      icon: 'bg-muted/70 text-cyan-700 dark:text-cyan-300 ring-cyan-500/25',
-    },
-  }[tone]
+  const headingId = useId()
 
   return (
     <section
-      className={cn(
-        variant === 'card'
-          ? 'bg-card/70 relative overflow-hidden rounded-xl p-4 md:p-5'
-          : 'relative p-0',
-        variant === 'card' ? toneStyles.section : '',
-        className,
-      )}
+      id={id}
+      aria-labelledby={headingId}
+      className={cn('scroll-mt-20 space-y-3', className)}
     >
-      {variant === 'card' ? (
-        <span
-          className={cn(
-            'pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r md:inset-x-5',
-            toneStyles.line,
-          )}
-        />
-      ) : null}
-      <div
-        className={cn(
-          'mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between',
-          headerClassName,
-        )}
-      >
-        <div className="flex items-start gap-3">
-          {icon ? (
-            <div
-              className={cn(
-                'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg ring-1',
-                toneStyles.icon,
-              )}
-            >
-              {icon}
-            </div>
-          ) : null}
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold md:text-lg">{title}</h2>
-            {description ? <p className="text-muted-foreground text-sm">{description}</p> : null}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 space-y-1">
+          <div className="flex min-w-0 items-center gap-2">
+            {icon ? (
+              <span
+                aria-hidden="true"
+                className="text-muted-foreground flex shrink-0 items-center [&>svg]:size-4"
+              >
+                {icon}
+              </span>
+            ) : null}
+            <h3 id={headingId} className="text-base leading-tight font-semibold sm:text-lg">
+              {title}
+            </h3>
           </div>
+          {description ? (
+            <p className="text-muted-foreground max-w-[60ch] text-xs leading-5">{description}</p>
+          ) : null}
         </div>
-        {action ? <div className="shrink-0">{action}</div> : null}
+        {action ? <div className="flex flex-wrap items-center gap-2">{action}</div> : null}
       </div>
-      <div className="space-y-3">{children}</div>
+      <div className="settings-section-body divide-border min-w-0 divide-y">{children}</div>
     </section>
   )
 }
@@ -162,21 +121,32 @@ export function SettingsItem({
   control,
   children,
   className,
-  controlClassName,
 }: SettingsItemProps) {
+  const id = useId()
+  const descriptionId = description ? `${id}-description` : undefined
+
   return (
-    <div
-      className={cn(
-        'bg-muted/35 flex flex-col gap-3 rounded-lg px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4',
-        className,
-      )}
-    >
-      <div className="space-y-1">
-        <p className="text-sm font-medium md:text-base">{title}</p>
-        {description ? <p className="text-muted-foreground text-sm">{description}</p> : null}
+    <SettingsControlContext.Provider value={{ id, 'aria-describedby': descriptionId }}>
+      <div
+        data-settings-item
+        className={cn(
+          'flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3',
+          className,
+        )}
+      >
+        <div className="min-w-0 flex-1 basis-32 space-y-1">
+          <label htmlFor={id} className="text-sm leading-5 font-medium">
+            {title}
+          </label>
+          {description ? (
+            <p id={descriptionId} className="text-muted-foreground text-xs leading-5">
+              {description}
+            </p>
+          ) : null}
+        </div>
+        {control ? <div className="max-w-full shrink-0">{control}</div> : null}
+        {children}
       </div>
-      {control ? <div className={cn('shrink-0', controlClassName)}>{control}</div> : null}
-      {children}
-    </div>
+    </SettingsControlContext.Provider>
   )
 }

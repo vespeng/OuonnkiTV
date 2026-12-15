@@ -10,18 +10,10 @@ interface SortableVideoSourceCardProps {
   onEdit: () => void
 }
 
-export default function SortableVideoSourceCard({
-  source,
-  onEdit,
-}: SortableVideoSourceCardProps) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: source.id })
+export default function SortableVideoSourceCard({ source, onEdit }: SortableVideoSourceCardProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: source.id,
+  })
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -33,20 +25,21 @@ export default function SortableVideoSourceCard({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group relative flex items-center gap-1',
-        isDragging && 'z-10 rounded-lg opacity-80 shadow-lg',
+        'group border-border hover:bg-card/45 relative flex items-center gap-1 border-b pr-2 last:border-b-0',
+        isDragging && 'bg-card z-10 rounded-lg opacity-80 shadow-lg',
       )}
     >
       <button
         type="button"
         className={cn(
-          'shrink-0 cursor-grab touch-none rounded p-0.5',
+          'focus-visible:ring-ring flex h-11 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded outline-none focus-visible:ring-2',
           'text-muted-foreground/40 hover:text-muted-foreground',
-          'opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100',
+          'opacity-100 transition-opacity focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100',
           isDragging && 'cursor-grabbing !opacity-100',
         )}
         {...attributes}
         {...listeners}
+        aria-label={`调整 ${source.name} 的顺序`}
       >
         <GripVertical className="size-4" />
       </button>

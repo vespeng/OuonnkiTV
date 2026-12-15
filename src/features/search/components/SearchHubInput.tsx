@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Search, X, History, Trash2 } from 'lucide-react'
+import { Search, X, History } from 'lucide-react'
 import { Input } from '@/shared/components/ui/input'
 import { Button } from '@/shared/components/ui/button'
 import { Popover, PopoverContent, PopoverAnchor } from '@/shared/components/ui/popover'
 import { ScrollArea } from '@/shared/components/ui/scroll-area'
 import { useSearchHistory, useSearchSuggestions } from '@/shared/hooks'
+import { SearchHistoryDeleteButton } from '@/shared/components/common/SearchHistoryDeleteButton'
+import { SearchSuggestions } from '@/shared/components/common/SearchSuggestions'
 
 interface SearchHubInputProps {
   /** Initial query from URL */
@@ -37,12 +39,13 @@ export function SearchHubInput({
     isLoading: suggestionsLoading,
     fetchSuggestions,
     clearSuggestions,
-  } = useSearchSuggestions()
+  } = useSearchSuggestions(searchHistory)
 
   // Sync with initialQuery prop (e.g. when URL changes)
   useEffect(() => {
     setInputValue(initialQuery)
-  }, [initialQuery])
+    clearSuggestions()
+  }, [initialQuery, clearSuggestions])
 
   // Cleanup timeouts
   useEffect(() => {
@@ -83,6 +86,7 @@ export function SearchHubInput({
 
   const handleInputChange = (value: string) => {
     setInputValue(value)
+    setIsDropdownOpen(true)
     if (value.trim()) {
       fetchSuggestions(value)
     } else {
@@ -91,10 +95,12 @@ export function SearchHubInput({
   }
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return
     if (event.key === 'Enter') {
       handleSearch(inputValue)
     }
     if (event.key === 'Escape') {
+      clearSuggestions()
       setIsDropdownOpen(false)
       inputRef.current?.blur()
     }
@@ -109,6 +115,7 @@ export function SearchHubInput({
 
   const handleBlur = () => {
     blurTimeoutRef.current = setTimeout(() => {
+      clearSuggestions()
       setIsDropdownOpen(false)
     }, 200)
   }
@@ -121,7 +128,10 @@ export function SearchHubInput({
   }
 
   return (
-    <div className={`w-full max-w-3xl ${className}`}>
+    <div
+      className={`w-full max-w-3xl ${className ?? ''}`}
+      data-suggestions-open={shouldShowDropdown || undefined}
+    >
       <Popover open={shouldShowDropdown}>
         <PopoverAnchor asChild>
           <div className="relative flex w-full items-center rounded-full border border-input bg-background shadow-xs focus-within:ring-2 focus-within:ring-ring/50">
@@ -179,47 +189,12 @@ export function SearchHubInput({
                     >
                       <History className="text-muted-foreground mr-3 size-4 shrink-0" />
                       <span className="flex-1 truncate">{item.content}</span>
-                      <button
-                        type="button"
-                        className="text-muted-foreground hover:text-destructive shrink-0 p-1 opacity-0 transition-colors group-hover:opacity-100"
-                        onMouseDown={e => e.preventDefault()}
-                        onKeyDown={e => e.stopPropagation()}
-                        onClick={e => {
-                          e.stopPropagation()
-                          removeSearchHistoryItem(item.id)
-                        }}
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
+                      <SearchHistoryDeleteButton content={item.content} onDelete={() => removeSearchHistoryItem(item.id)} />
                     </div>
                   ))}
                 </div>
               ) : (
-                // Suggestions
-                <div>
-                  {suggestionsLoading ? (
-                    <div className="text-muted-foreground px-3 py-4 text-center text-sm">
-                      搜索中...
-                    </div>
-                  ) : (
-                    suggestions.map(item => (
-                      <div
-                        key={`${item.mediaType}-${item.id}`}
-                        className="hover:bg-accent flex cursor-pointer items-center rounded-lg px-3 py-2 transition-colors"
-                        onClick={() => handleSearch(item.title)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={e => handleInteractiveItemKeyDown(e, () => handleSearch(item.title))}
-                      >
-                        <Search className="text-muted-foreground mr-3 size-4 shrink-0" />
-                        <span className="flex-1 truncate">{item.title}</span>
-                        <span className="text-muted-foreground ml-2 shrink-0 text-xs">
-                          {item.mediaType === 'movie' ? '电影' : '剧集'}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
+                <SearchSuggestions items={suggestions} loading={suggestionsLoading} onSelect={handleSearch} />
               )}
             </ScrollArea>
           </div>

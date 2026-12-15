@@ -2,6 +2,7 @@ import { useApiStore } from '@/shared/store/apiStore'
 import { useCmsVideoList } from '@/shared/hooks/useCmsCore'
 import type { VideoSource } from '@ouonnki/cms-core'
 import { ContinueWatching } from './ContinueWatching'
+import { HomeSections } from './HomeSections'
 import { CmsMediaCarousel } from './CmsMediaCarousel'
 import { NavLink } from 'react-router'
 import { Settings, Plus } from 'lucide-react'
@@ -17,6 +18,7 @@ function SourceCarousel({ source }: { source: VideoSource }) {
   return (
     <CmsMediaCarousel
       title={source.name}
+      sourceId={source.id}
       items={items}
       loading={loading}
     />
@@ -53,12 +55,13 @@ function EmptySourceState() {
  * 当 TMDB 未启用时作为首页内容展示
  */
 export function CmsHomeContent() {
-  const videoAPIs = useApiStore(state => state.videoAPIs)
+  const videoAPIs = useApiStore(state => state.videoAPIs).filter(source => source.isEnabled)
 
   return (
     <div className="flex flex-col gap-6">
       {/* 继续观看 */}
       <ContinueWatching />
+      <HomeSections />
       {/* 各视频源推荐列表 */}
       {videoAPIs.length > 0 ? (
         videoAPIs.map(source => (

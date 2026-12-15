@@ -60,8 +60,27 @@ export interface SearchResult {
   success: boolean
   items: VideoItem[]
   error?: string
+  /** 超时与其他请求失败分开统计，不依赖错误文案。 */
+  timedOut?: boolean
   /** 分页信息 */
   pagination?: Pagination
+}
+
+/** 单个源提供的目录分类 */
+export interface VideoCategory {
+  id: string
+  name: string
+}
+
+export interface ListOptions {
+  categoryId?: string
+  signal?: AbortSignal
+}
+
+export interface ListResult extends SearchResult {
+  categories?: VideoCategory[]
+  /** 去重和过滤前的记录数，供跨页定位使用。 */
+  rawCount?: number
 }
 
 /**

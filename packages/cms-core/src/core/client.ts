@@ -1,5 +1,8 @@
 import type {
   VideoItem,
+  VideoCategory,
+  ListOptions,
+  ListResult,
   VideoSource,
   SearchResult,
   DetailResult,
@@ -15,7 +18,7 @@ import { createFetchAdapter } from '../adapters/fetch.adapter'
 import { createDirectStrategy } from '../adapters/proxy.adapter'
 import { searchVideos, type SearchConfig } from './search'
 import { getVideoDetail, type DetailConfig } from './detail'
-import { listVideos, type ListConfig } from './list'
+import { listVideos, listCategories, type ListConfig } from './list'
 import { createAggregatedSearch } from './aggregator'
 import { parsePlayUrl as parsePlayUrlFn, type ParsedEpisodes } from './parser'
 
@@ -29,7 +32,7 @@ export interface CmsClient {
   once<T extends CmsEventType>(type: T, handler: EventHandler<EventByType<T>>): () => void
 
   // 搜索
-  search(query: string, source: VideoSource): Promise<SearchResult>
+  search(query: string, source: VideoSource, page?: number, signal?: AbortSignal): Promise<SearchResult>
   aggregatedSearch(
     query: string,
     sources: VideoSource[],
@@ -37,11 +40,12 @@ export interface CmsClient {
     signal?: AbortSignal,
   ): Promise<VideoItem[]>
 
-  // 列表（不带搜索关键词，获取推荐/最新内容）
-  listVideos(source: VideoSource, page?: number): Promise<SearchResult>
+  // 单源目录，不带搜索关键词
+  listVideos(source: VideoSource, page?: number, options?: ListOptions): Promise<ListResult>
+  listCategories(source: VideoSource, signal?: AbortSignal): Promise<VideoCategory[]>
 
   // 详情
-  getDetail(id: string, source: VideoSource): Promise<DetailResult>
+  getDetail(id: string, source: VideoSource, signal?: AbortSignal): Promise<DetailResult>
 
   // 工具方法
   parsePlayUrl(playUrl: string, playFrom?: string): ParsedEpisodes
@@ -56,6 +60,7 @@ export interface CmsClient {
  */
 export function createCmsClient(config?: CmsClientConfig): CmsClient {
   const {
+    allowContent,
     apiConfig = DEFAULT_API_CONFIG,
     requestAdapter = createFetchAdapter(),
     proxyStrategy = createDirectStrategy(),
@@ -93,21 +98,27 @@ export function createCmsClient(config?: CmsClientConfig): CmsClient {
   const listConfig: ListConfig = {
     requestAdapter,
     proxyStrategy,
+    apiConfig: mergedApiConfig,
   }
 
-  // 单源搜索（带事件）
-  const searchWithEvents = async (query: string, source: VideoSource, page: number = 1): Promise<SearchResult> => {
-    const sourceWithDefaults: VideoSource = {
-      ...source,
-      timeout: source.timeout ?? defaultTimeout,
-      retry: source.retry ?? defaultRetry,
-    }
+  const withDefaults = (source: VideoSource): VideoSource => ({
+    ...source,
+    timeout: source.timeout ?? defaultTimeout,
+    retry: source.retry ?? defaultRetry,
+  })
 
-    return searchVideos(query, sourceWithDefaults, searchConfig, page)
+  const visibleItems = (items: VideoItem[]) => allowContent
+    ? items.filter(item => allowContent(item.vod_name, item.type_name))
+    : items
+
+  const search = async (query: string, source: VideoSource, page = 1, signal?: AbortSignal) => {
+    if (allowContent && !allowContent(query)) return { success: true, items: [] }
+    const result = await searchVideos(query, withDefaults(source), searchConfig, page, signal)
+    return { ...result, items: visibleItems(result.items) }
   }
 
   // 创建聚合搜索
-  const aggregatedSearchFn = createAggregatedSearch(searchWithEvents, {
+  const aggregatedSearchFn = createAggregatedSearch(search, {
     concurrencyLimit,
     onProgress: (completed, total, source) => {
       emitter.emit({
@@ -136,18 +147,21 @@ export function createCmsClient(config?: CmsClientConfig): CmsClient {
     once: emitter.once.bind(emitter),
 
     // 单源搜索
-    async search(query: string, source: VideoSource): Promise<SearchResult> {
-      return searchWithEvents(query, source)
+    search,
+
+    async listVideos(source, page, options) {
+      const result = await listVideos(withDefaults(source), listConfig, page, options)
+      if (!allowContent) return result
+      return {
+        ...result,
+        items: visibleItems(result.items),
+        categories: result.categories?.filter(category => allowContent(category.name)),
+      }
     },
 
-    // 获取视频列表（推荐/最新）
-    async listVideos(source: VideoSource, page: number = 1): Promise<SearchResult> {
-      const sourceWithDefaults: VideoSource = {
-        ...source,
-        timeout: source.timeout ?? defaultTimeout,
-        retry: source.retry ?? defaultRetry,
-      }
-      return listVideos(sourceWithDefaults, listConfig, page)
+    async listCategories(source, signal) {
+      const categories = await listCategories(withDefaults(source), listConfig, signal)
+      return allowContent ? categories.filter(category => allowContent(category.name)) : categories
     },
 
     // 聚合搜索
@@ -194,12 +208,8 @@ export function createCmsClient(config?: CmsClientConfig): CmsClient {
     },
 
     // 获取详情
-    async getDetail(id: string, source: VideoSource): Promise<DetailResult> {
-      const sourceWithDefaults: VideoSource = {
-        ...source,
-        timeout: source.timeout ?? defaultTimeout,
-        retry: source.retry ?? defaultRetry,
-      }
+    async getDetail(id: string, source: VideoSource, signal?: AbortSignal): Promise<DetailResult> {
+      const sourceWithDefaults = withDefaults(source)
 
       emitter.emit({
         type: 'detail:start',
@@ -209,7 +219,11 @@ export function createCmsClient(config?: CmsClientConfig): CmsClient {
       })
 
       try {
-        const result = await getVideoDetail(id, sourceWithDefaults, detailConfig)
+        let result = await getVideoDetail(id, sourceWithDefaults, detailConfig, signal)
+        const info = result.videoInfo
+        if (info && allowContent && !allowContent(info.title, info.type)) {
+          result = { success: false, episodes: [], error: '该内容不在当前账号的可见范围内' }
+        }
 
         if (result.success) {
           emitter.emit({

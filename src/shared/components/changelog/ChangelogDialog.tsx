@@ -1,34 +1,43 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/components/ui/dialog'
 import { ScrollArea } from '@/shared/components/ui/scroll-area'
 import { useIsMobile } from '@/shared/hooks/use-mobile'
 import { animationPresets } from '@/shared/lib/animationVariants'
-import type { VersionUpdate } from '@/shared/store/versionStore'
+import type { ReleaseEntry } from '@/shared/store/updateStore'
 import { VersionTimeline } from './VersionTimeline'
 import { VersionDetail } from './VersionDetail'
 
 interface ChangelogDialogProps {
   isOpen: boolean
   onClose: () => void
-  versions: VersionUpdate[]
+  versions: ReleaseEntry[]
 }
 
 export function ChangelogDialog({ isOpen, onClose, versions }: ChangelogDialogProps) {
-  const [selectedVersion, setSelectedVersion] = useState<VersionUpdate>(versions[0])
+  const [selectedVersion, setSelectedVersion] = useState<ReleaseEntry>(versions[0])
   const isMobile = useIsMobile()
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="border-border/70 bg-card/70 flex h-[80vh] max-h-[90vh] w-full flex-col gap-0 p-0 backdrop-blur-xl sm:max-w-3xl sm:rounded-xl">
-        <DialogHeader className="shrink-0 border-b px-5 py-4">
+      <DialogContent className="bg-popover flex h-[80dvh] max-h-[calc(100dvh-2rem)] w-full flex-col gap-0 p-0 sm:max-w-3xl">
+        <DialogHeader className="shrink-0 border-b px-5 py-4 text-left">
           <DialogTitle className="text-base font-semibold">版本日志</DialogTitle>
+          <DialogDescription className="sr-only">
+            选择版本，查看新功能、问题修复与重要变更。
+          </DialogDescription>
         </DialogHeader>
 
         {isMobile ? (
           /* 移动端：单列手风琴 */
           <ScrollArea className="flex-1 overflow-hidden">
-            <div className="p-4">
+            <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <VersionTimeline
                 versions={versions}
                 selectedVersion={selectedVersion}

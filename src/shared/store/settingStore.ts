@@ -1,8 +1,10 @@
+import { accountKey } from '@/shared/lib/household'
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
 import { immer } from 'zustand/middleware/immer'
 import { DEFAULT_SETTINGS } from '@/shared/config/settings.config'
 import { getPublicEnv } from '@/shared/config/runtimeEnv'
+import type { HomeSection } from '@/shared/lib/homeSections'
 
 interface NetworkSettings {
   defaultTimeout: number
@@ -16,12 +18,14 @@ interface SearchSettings {
   isSearchHistoryEnabled: boolean
   isSearchHistoryVisible: boolean
   maxSearchHistoryCount: number
+  suggestionSourceId?: string
 }
 
 interface PlaybackSettings {
   isViewingHistoryEnabled: boolean
   isViewingHistoryVisible: boolean
   isAutoPlayEnabled: boolean
+  isAutoSourceSwitchEnabled?: boolean
   defaultEpisodeOrder: 'asc' | 'desc'
   defaultVolume: number
   playerThemeColor: string
@@ -37,6 +41,7 @@ interface PlaybackSettings {
 }
 
 interface SystemSettings {
+  homeSections?: HomeSection[]
   tmdbEnabled: boolean
   tmdbApiToken: string
   tmdbApiBaseUrl: string
@@ -52,6 +57,8 @@ interface SettingState {
   search: SearchSettings
   playback: PlaybackSettings
   system: SystemSettings
+  /** 设置变更计数：服务端同步按此计数整体决胜（同步回写路径不递增） */
+  settingsVersion: number
 }
 
 interface SettingActions {
@@ -81,22 +88,26 @@ export const useSettingStore = create<SettingStore>()(
         search: DEFAULT_SETTINGS.search,
         playback: DEFAULT_SETTINGS.playback,
         system: DEFAULT_SETTINGS.system,
+        settingsVersion: 0,
 
         setNetworkSettings: settings => {
           set(state => {
             state.network = { ...state.network, ...settings }
+            state.settingsVersion += 1
           })
         },
 
         setSearchSettings: settings => {
           set(state => {
             state.search = { ...state.search, ...settings }
+            state.settingsVersion += 1
           })
         },
 
         setPlaybackSettings: settings => {
           set(state => {
             state.playback = { ...state.playback, ...settings }
+            state.settingsVersion += 1
           })
         },
 
@@ -112,6 +123,7 @@ export const useSettingStore = create<SettingStore>()(
               merged.tmdbEnabled = false
             }
             state.system = merged
+            state.settingsVersion += 1
           })
         },
 
@@ -121,11 +133,12 @@ export const useSettingStore = create<SettingStore>()(
             state.search = DEFAULT_SETTINGS.search
             state.playback = DEFAULT_SETTINGS.playback
             state.system = DEFAULT_SETTINGS.system
+            state.settingsVersion += 1
           })
         },
       })),
       {
-        name: 'ouonnki-tv-setting-store',
+        name: accountKey('ouonnki-tv-setting-store'),
         version: 16,
         migrate: (persistedState: unknown, version: number) => {
           const state = persistedState as Record<string, unknown>

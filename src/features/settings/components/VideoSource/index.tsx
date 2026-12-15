@@ -1,22 +1,23 @@
 import { Button } from '@/shared/components/ui/button'
 import {
-  CircleX,
-  CircleCheckBig,
+  ArrowDown,
   Database,
   Activity,
   ArrowUpDown,
   Loader2,
   GripVertical,
+  Plus,
+  Radio,
+  Rss,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useApiStore } from '@/shared/store/apiStore'
 import { useHealthStore } from '@/shared/store/healthStore'
-import { isSubscriptionSource } from '@/shared/store/subscriptionStore'
+import { isSubscriptionSource, useSubscriptionStore } from '@/shared/store/subscriptionStore'
 import { useSettingStore } from '@/shared/store/settingStore'
 import { batchCheckVideoSources } from '@/shared/lib/health-check'
 import dayjs from 'dayjs'
-import { Badge } from '@/shared/components/ui/badge'
 import ActionDropdown from '@/shared/components/common/ActionDropdown'
 import {
   DndContext,
@@ -35,8 +36,11 @@ import {
 import SortableVideoSourceCard from './SortableVideoSourceCard'
 import VideoSourceEditDialog from './VideoSourceEditDialog'
 import SubscriptionSourceDialog from './SubscriptionSourceDialog'
-import { URLSourceModal, TextSourceModal } from './ImportSourceModal'
-import { SettingsSection } from '../common'
+import SubscriptionManager from './SubscriptionManager'
+import SourceLinks from './SourceLinks'
+import { SourceDiagnostics } from './SourceDiagnostics'
+import { ImportSourceModal, type ImportRequest } from './ImportSourceModal'
+import { SettingsPageShell, SettingsSection } from '../common'
 import { v4 as uuidv4 } from 'uuid'
 import type { VideoApi } from '@/shared/types'
 import type { VideoSource } from '@ouonnki/cms-core'
@@ -47,7 +51,6 @@ export default function VideoSource() {
     deselectAllAPIs,
     videoAPIs,
     getSelectedAPIs,
-    importVideoAPIs,
     reorderVideoAPIs,
   } = useApiStore()
 
@@ -59,7 +62,9 @@ export default function VideoSource() {
   const [testProgress, setTestProgress] = useState({ completed: 0, total: 0 })
 
   // 全选逻辑
-  const isAllSelected = videoAPIs.length > 0 && getSelectedAPIs().length === videoAPIs.length
+  const enabledCount = getSelectedAPIs().length
+  const subscriptionCount = useSubscriptionStore(state => state.subscriptions.length)
+  const isAllSelected = videoAPIs.length > 0 && enabledCount === videoAPIs.length
 
   // 编辑弹窗状态
   const [editDialogOpen, setEditDialogOpen] = useState(false)
@@ -70,8 +75,7 @@ export default function VideoSource() {
   const [viewingSource, setViewingSource] = useState<VideoSource | null>(null)
 
   // 导入弹窗状态
-  const [urlSourceModalOpen, setUrlSourceModalOpen] = useState(false)
-  const [textSourceModalOpen, setTextSourceModalOpen] = useState(false)
+  const [importRequest, setImportRequest] = useState<ImportRequest | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // 拖拽传感器
@@ -86,7 +90,7 @@ export default function VideoSource() {
     if (!over || active.id === over.id) return
 
     const oldIndex = videoAPIs.findIndex(s => s.id === active.id)
-    const newIndex = videoAPIs.findIndex(s => s.id === over.id as string)
+    const newIndex = videoAPIs.findIndex(s => s.id === (over.id as string))
     if (oldIndex === -1 || newIndex === -1) return
 
     const newOrder = [...videoAPIs]
@@ -135,7 +139,7 @@ export default function VideoSource() {
       name: '新增源',
       url: '',
       detailUrl: '',
-      retry: useSettingStore.getState().network.defaultRetry || 3,
+      retry: useSettingStore.getState().network.defaultRetry,
       isEnabled: true,
       updatedAt: new Date(),
     })
@@ -157,24 +161,16 @@ export default function VideoSource() {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
+    event.target.value = ''
 
     const reader = new FileReader()
+    reader.onerror = () => toast.error('无法读取配置文件')
     reader.onload = e => {
       try {
         const content = e.target?.result as string
-        const sources = JSON.parse(content)
-        if (Array.isArray(sources)) {
-          importVideoAPIs(sources)
-          toast.success(`成功导入 ${sources.length} 个视频源`)
-        } else {
-          toast.error('导入失败：文件格式错误，应为数组格式')
-        }
-      } catch (error) {
-        console.error('Import error:', error)
-        toast.error('导入失败：JSON 解析错误')
-      }
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
+        setImportRequest({ kind: 'file', data: JSON.parse(content) })
+      } catch {
+        toast.error('请检查文件的 JSON 格式')
       }
     }
     reader.readAsText(file)
@@ -215,7 +211,70 @@ export default function VideoSource() {
   }
 
   return (
-    <>
+    <SettingsPageShell
+      title="视频源"
+      description="管理片库接口和远程订阅。"
+      action={
+        <>
+          <ActionDropdown
+            label="导入 / 导出"
+            buttonClassName="max-sm:min-h-11"
+            items={[
+              {
+                label: '导入视频源',
+                type: 'sub',
+                children: [
+                  { label: '从文件导入', onClick: () => fileInputRef.current?.click() },
+                  { label: '从URL导入', onClick: () => setImportRequest({ kind: 'url' }) },
+                  { label: '从文本导入', onClick: () => setImportRequest({ kind: 'text' }) },
+                ],
+              },
+              {
+                label: '导出视频源',
+                type: 'sub',
+                children: [
+                  { label: '导出为文件', onClick: handleExportToFile },
+                  { label: '导出为文本', onClick: handleExportToText },
+                ],
+              },
+            ]}
+          />
+          <Button className="max-sm:min-h-11" onClick={handleAddSource}>
+            <Plus className="size-4" />
+            添加视频源
+          </Button>
+        </>
+      }
+    >
+      <div className="bg-card border-border flex items-center justify-between gap-2 rounded-lg border px-4 py-3 sm:px-6 sm:py-4">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <Radio
+            aria-hidden="true"
+            className="text-muted-foreground hidden size-6 shrink-0 sm:block"
+          />
+          <strong className="settings-display shrink-0 text-3xl leading-none font-semibold tabular-nums sm:text-4xl">
+            {enabledCount}
+          </strong>
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-sm font-semibold">个视频源已启用</p>
+            <p className="text-muted-foreground text-xs tabular-nums">
+              共 {videoAPIs.length} 个视频源
+            </p>
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          className="text-muted-foreground min-h-11 shrink-0 px-2 text-xs tabular-nums sm:min-h-9"
+          onClick={() =>
+            document.getElementById('source-subscriptions')?.scrollIntoView({ block: 'start' })
+          }
+        >
+          <Rss aria-hidden="true" className="hidden size-4 sm:block" />
+          {subscriptionCount} 个订阅
+          <ArrowDown aria-hidden="true" className="size-3.5" />
+        </Button>
+      </div>
+
       <VideoSourceEditDialog
         source={editingSource}
         open={editDialogOpen}
@@ -226,121 +285,69 @@ export default function VideoSource() {
         open={detailDialogOpen}
         onOpenChange={setDetailDialogOpen}
       />
-      <URLSourceModal open={urlSourceModalOpen} onOpenChange={setUrlSourceModalOpen} />
-      <TextSourceModal open={textSourceModalOpen} onOpenChange={setTextSourceModalOpen} />
+      {importRequest && (
+        <ImportSourceModal request={importRequest} onClose={() => setImportRequest(null)} />
+      )}
+      <SourceLinks />
 
       <SettingsSection
         title="视频源列表"
-        description="在这里添加、编辑、导入、导出并控制视频源启用状态。"
-        icon={<Database className="size-4" />}
-        tone="sky"
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            {videoAPIs.length > 0 && (
+          videoAPIs.length > 0 && (
+            <>
+              <SourceDiagnostics sources={videoAPIs} />
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 px-3"
+                className="w-20 justify-center px-2 tabular-nums"
                 onClick={handleBatchTest}
                 disabled={isTesting}
               >
                 {isTesting ? (
-                  <Loader2 className="mr-1 size-3.5 animate-spin" />
+                  <Loader2 className="size-3.5 animate-spin" />
                 ) : (
-                  <Activity className="mr-1 size-3.5" />
+                  <Activity className="size-3.5" />
                 )}
-                {isTesting
-                  ? `${testProgress.completed}/${testProgress.total}`
-                  : '测速'}
+                <span className="truncate">
+                  {isTesting ? `${testProgress.completed}/${testProgress.total}` : '测速'}
+                </span>
               </Button>
-            )}
-            {videoAPIs.length > 0 && hasResults && !isTesting && (
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="h-8 px-3"
+                disabled={!hasResults || isTesting}
+                aria-label="按延迟排序"
+                title="按延迟排序"
                 onClick={handleSortByLatency}
               >
-                <ArrowUpDown className="mr-1 size-3.5" />
-                按延迟排序
+                <ArrowUpDown className="size-3.5" />
+                <span className="hidden sm:inline">按延迟排序</span>
               </Button>
-            )}
-            {videoAPIs.length > 0 && (
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="h-8 px-3"
                 onClick={() => (isAllSelected ? deselectAllAPIs() : selectAllAPIs())}
               >
-                {isAllSelected ? (
-                  <CircleX className="mr-1 size-3.5" />
-                ) : (
-                  <CircleCheckBig className="mr-1 size-3.5" />
-                )}
                 {isAllSelected ? '全部停用' : '全部启用'}
               </Button>
-            )}
-            <ActionDropdown
-              label="添加源"
-              items={[
-                {
-                  label: '手动添加',
-                  onClick: handleAddSource,
-                },
-                {
-                  label: '导入视频源',
-                  type: 'sub',
-                  children: [
-                    {
-                      label: '从文件导入',
-                      onClick: () => fileInputRef.current?.click(),
-                    },
-                    {
-                      label: '从URL导入',
-                      onClick: () => setUrlSourceModalOpen(true),
-                    },
-                    {
-                      label: '从文本导入',
-                      onClick: () => setTextSourceModalOpen(true),
-                    },
-                  ],
-                },
-                {
-                  label: '导出视频源',
-                  type: 'sub',
-                  children: [
-                    {
-                      label: '导出为文件',
-                      onClick: handleExportToFile,
-                    },
-                    {
-                      label: '导出为文本',
-                      onClick: handleExportToText,
-                    },
-                  ],
-                },
-              ]}
-            />
-          </div>
+            </>
+          )
         }
       >
         {videoAPIs.length === 0 ? (
-          <div className="text-muted-foreground flex h-20 items-center justify-center text-sm">
-            暂无视频源，点击右上角「添加源」开始使用。
+          <div className="bg-card border-border flex flex-col items-center rounded-lg border px-4 py-5 text-center">
+            <Database aria-hidden="true" className="text-muted-foreground/50 mb-3 size-8" />
+            <p className="text-sm font-medium">还没有视频源</p>
+            <p className="text-muted-foreground mt-2 max-w-sm text-xs leading-5">
+              添加一个视频源开始搜索，也可以在下方订阅远程源列表。
+            </p>
+            <Button variant="outline" size="sm" className="mt-5" onClick={handleAddSource}>
+              <Plus className="size-4" />
+              添加第一个源
+            </Button>
           </div>
         ) : (
           <>
-            {/* 已启用统计 + 拖拽排序提示 */}
-            <div className="flex items-center justify-between gap-2">
-              <Badge variant="secondary" className="bg-sky-500/14 text-sky-700 dark:text-sky-300">
-                已启用 {getSelectedAPIs().length}/{videoAPIs.length}
-              </Badge>
-              <div className="text-muted-foreground/60 flex items-center gap-1.5 text-xs">
-                <GripVertical className="size-3" />
-                <span>拖拽左侧手柄可调整顺序</span>
-              </div>
-            </div>
-
             <DndContext
               sensors={sensors}
               collisionDetection={closestCenter}
@@ -350,7 +357,16 @@ export default function VideoSource() {
                 items={videoAPIs.map(s => s.id)}
                 strategy={verticalListSortingStrategy}
               >
-                <div className="space-y-2">
+                <div className="border-border border-y">
+                  <div
+                    aria-hidden="true"
+                    className="settings-source-heading text-muted-foreground border-border border-b py-3 pr-2 pl-8 text-xs"
+                  >
+                    <span>片库接口</span>
+                    <span>来源</span>
+                    <span>响应</span>
+                    <span>启用</span>
+                  </div>
                   {videoAPIs.map(source => (
                     <SortableVideoSourceCard
                       key={source.id}
@@ -361,17 +377,24 @@ export default function VideoSource() {
                 </div>
               </SortableContext>
             </DndContext>
+            {/* 已启用统计 + 拖拽排序提示 */}
+            <p className="text-muted-foreground flex items-center gap-1.5 border-t-0 pt-3 text-xs">
+              <GripVertical className="size-3 shrink-0" />
+              <span>拖动手柄调整顺序，也可聚焦手柄后按空格及方向键排序</span>
+            </p>
           </>
         )}
 
         <input
           type="file"
+          aria-label="导入视频源文件"
           ref={fileInputRef}
           className="hidden"
           accept=".json"
           onChange={handleFileChange}
         />
       </SettingsSection>
-    </>
+      <SubscriptionManager />
+    </SettingsPageShell>
   )
 }

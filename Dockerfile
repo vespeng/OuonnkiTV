@@ -1,6 +1,7 @@
 # 多阶段构建
 # 第一阶段：构建应用
-FROM node:20-alpine AS builder
+# Node 22：与 CI 一致（undici 传递依赖要求 >=22.19），且自带新版 npm 修复基础镜像 CVE
+FROM node:22-alpine AS builder
 
 # 构建参数
 ARG BUILD_DATE
@@ -14,10 +15,11 @@ WORKDIR /app
 RUN npm install -g pnpm@10.15.1
 
 # 复制依赖声明及 .npmrc（确保私有源/registry 配置在安装时生效）
-# 对于 pnpm workspace，必须在安装前复制 workspace 清单和子包 package.json，
-# 否则 workspace 子包的依赖（例如 packages/cms-core 的 tsup）不会被安装。
+# 对于 pnpm workspace，必须在安装前复制 workspace 清单和全部子包 package.json，
+# 否则 workspace 子包的依赖（例如各包的 tsup）不会被安装。
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/cms-core/package.json packages/cms-core/package.json
+COPY packages/persistence-core/package.json packages/persistence-core/package.json
 
 # 安装依赖（使用 frozen-lockfile 保证与锁文件一致，不生成新锁）
 RUN pnpm install --frozen-lockfile
@@ -29,7 +31,7 @@ COPY . .
 RUN pnpm build
 
 # 第二阶段：运行时环境
-FROM node:20-alpine AS production
+FROM node:22-alpine AS production
 
 # Re-declare ARGs for use in labels
 ARG BUILD_DATE
@@ -61,14 +63,25 @@ WORKDIR /app
 COPY proxy-server.js ./
 COPY shared/ ./shared/
 COPY scripts/generate-runtime-config.mjs ./scripts/generate-runtime-config.mjs
+# 服务端持久化核心（builder 阶段已构建；不复制 package.json，模块类型由 /app/package.json 决定）
+COPY --from=builder /app/packages/persistence-core/dist ./packages/persistence-core/dist
+# 持久化数据卷默认目录
+RUN mkdir -p /data
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # 创建最小 package.json 确保 Node.js 以 ESM 模式解析 .js 文件
 RUN echo '{"type":"module"}' > package.json
 
 # 只安装代理所需的依赖（使用 npm 而非 pnpm，避免额外安装 pnpm）
-RUN npm install --no-audit --no-fund express@4.21.2 cors@2.8.5 && \
-    npm cache clean --force
+# 依赖树经 docker/proxy/package-lock.json 固定，npm ci 保证可复现、不漂移
+COPY docker/proxy/package.json docker/proxy/package-lock.json ./proxy-deps/
+RUN cd proxy-deps && \
+    npm ci --omit=dev --no-audit --no-fund && \
+    mv node_modules /app/node_modules && \
+    cd /app && rm -rf proxy-deps && \
+    npm cache clean --force && \
+    # 运行时只需要 node 本体执行 proxy-server；npm 自带依赖树是扫描告警大头，直接移除
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 # 复制构建产物到 nginx 静态文件目录
 COPY --from=builder /app/dist /usr/share/nginx/html

@@ -20,7 +20,7 @@
 | React Hook Form + Zod | 7 / 4 | 表单验证 |
 | tmdb-ts | 2 | TMDB API 客户端 |
 | hls.js | 1 | HLS 流媒体支持 |
-| Vitest | 2 | 单元测试 |
+| Vitest | 4 | 单元测试 |
 
 **代理架构：**
 
@@ -32,7 +32,7 @@
 | Netlify | Serverless Function (`netlify/functions/proxy.ts`) |
 | Docker | Nginx + Node.js Express (`proxy-server.js`) |
 
-所有代理共享核心逻辑 `shared/proxy-core.js`。
+所有代理共享核心逻辑 `shared/proxy-core.js`（Cloudflare 入口 `functions/proxy.ts` 当前为内联副本，偏差与收敛计划见 `openspec/specs/proxy-architecture/spec.md`）。
 
 ---
 
@@ -43,24 +43,29 @@
 ```text
 OuonnkiTV/
 ├─ api/                        # Vercel Serverless Functions
-│  └─ proxy.ts
+│  ├─ proxy.ts
+│  └─ persistence.ts           # 服务端持久化入口（storage-status/auth/sync）
 ├─ functions/                  # Cloudflare Workers Functions
-│  └─ proxy.ts
+│  ├─ proxy.ts
+│  └─ api/[[path]].ts          # 持久化 catch-all 路由
 ├─ netlify/functions/          # Netlify Serverless Functions
-│  └─ proxy.ts
+│  ├─ proxy.ts
+│  └─ persistence.ts           # 服务端持久化入口
 ├─ shared/                     # 跨平台代理核心逻辑
 │  └─ proxy-core.js
 ├─ packages/
-│  └─ cms-core/                # @ouonnki/cms-core 内容管理核心包
-│     ├─ src/
-│     │  ├─ core/              # 搜索、聚合、解析、并发控制
-│     │  ├─ adapters/          # 网络适配器（fetch、proxy）
-│     │  ├─ m3u8/              # M3U8 流处理
-│     │  ├─ source/            # 视频源管理（导入、验证、存储）
-│     │  ├─ events/            # 事件系统
-│     │  ├─ types/             # 类型定义
-│     │  └─ utils/             # 工具函数
-│     └─ tsup.config.ts
+│  ├─ cms-core/                # @ouonnki/cms-core 内容管理核心包
+│  │  ├─ src/
+│  │  │  ├─ core/              # 搜索、聚合、解析、并发控制
+│  │  │  ├─ adapters/          # 网络适配器（fetch、proxy）
+│  │  │  ├─ m3u8/              # M3U8 流处理
+│  │  │  ├─ source/            # 视频源管理（导入、验证、存储）
+│  │  │  ├─ events/            # 事件系统
+│  │  │  ├─ types/             # 类型定义
+│  │  │  └─ utils/             # 工具函数
+│  │  └─ tsup.config.ts
+│  └─ persistence-core/        # @ouonnki/persistence-core 平台无关持久化核心
+│     └─ src/                  # auth/domain/http/platform/services/storage
 ├─ src/
 │  ├─ app/                     # 应用入口
 │  │  ├─ main.tsx              # 入口文件
@@ -69,24 +74,31 @@ OuonnkiTV/
 │  │  └─ styles/               # 全局样式
 │  ├─ features/                # 功能模块（Feature-Sliced Design）
 │  │  ├─ auth/                 # 认证守卫
+│  │  ├─ browse/               # TMDB 浏览与片单
 │  │  ├─ favorites/            # 收藏管理
 │  │  ├─ history/              # 观看历史
 │  │  ├─ home/                 # 首页
+│  │  ├─ live/                 # IPTV 直播
 │  │  ├─ media/                # 媒体详情
 │  │  ├─ player/               # 视频播放
 │  │  ├─ search/               # 搜索功能
 │  │  └─ settings/             # 设置管理
 │  ├─ shared/                  # 共享资源
+│  │  ├─ assets/               # 静态资产
+│  │  ├─ backup/               # 个人数据导出
 │  │  ├─ components/           # 通用组件
 │  │  │  ├─ ui/                # shadcn/ui 基础组件
 │  │  │  ├─ icons/             # 图标组件
 │  │  │  ├─ theme/             # 主题组件
 │  │  │  └─ common/            # 业务通用组件
 │  │  ├─ config/               # 应用配置
+│  │  ├─ constants/            # 常量（国家、榜单等）
 │  │  ├─ hooks/                # 通用 Hooks
 │  │  ├─ lib/                  # 工具库（缓存、代理、路由等）
 │  │  ├─ store/                # Zustand Store
+│  │  ├─ sync/                 # Local-first 云同步客户端
 │  │  └─ types/                # 全局类型定义
+│  ├─ offline/                 # PWA 离线启动（sw.js、shell.html）
 │  └─ middleware/               # Vite 开发代理
 │     └─ proxy.dev.ts
 ├─ public/                     # 静态资源
@@ -193,7 +205,8 @@ client.destroy()
 | `createCmsClient(config?)` | 创建客户端实例，集成搜索、详情、事件等全部功能 |
 | `client.search(query, source)` | 单源搜索 |
 | `client.aggregatedSearch(query, sources, page, signal?)` | 多源聚合搜索，支持并发控制和 AbortSignal 取消 |
-| `client.listVideos(source, page?)` | 获取视频列表（推荐/最新内容） |
+| `client.listVideos(source, page?, options?)` | 获取单源影片和分页，`options` 可传 `categoryId` 和 `signal`。源自带分类时从结果的 `categories` 读取 |
+| `client.listCategories(source, signal?)` | 列表未附带分类时可按需调用。返回 `{ id, name }[]`，请求失败时可捕获异常并保留全部影片 |
 | `client.getDetail(id, source)` | 获取视频详情和播放地址 |
 | `client.parsePlayUrl(playUrl, playFrom?)` | 解析播放地址，提取剧集列表 |
 | `client.on(event, handler)` | 监听事件（search:start/progress/result/complete/error/abort, detail:*） |
@@ -236,8 +249,8 @@ pnpm --filter @ouonnki/cms-core build
 
 ```bash
 # 环境要求
-# Node.js >= 20.0.0
-# pnpm >= 9.15.4
+# Node.js >= 22.19.0（jsdom 传递依赖 undici 要求，CI 与 Docker 镜像均用 Node 22）
+# pnpm >= 10（corepack 按 packageManager 字段安装 pnpm@10.15.1）
 
 # 安装依赖
 pnpm install
@@ -271,6 +284,14 @@ pnpm test
 | `perf:` | 性能优化 |
 | `test:` | 测试相关 |
 | `chore:` | 构建/工具链更新 |
+
+### 规范与设计语言
+
+- 本仓库用 [OpenSpec](https://github.com/Fission-AI/OpenSpec) 管理规范（`openspec/`，zh-CN，spec-driven schema）。
+- UI 设计语言规范：`openspec/specs/design-language/spec.md`（浮动卡片体系、Surface 组件、间距与 token 约定）。
+- Agent 工作规范见根目录 `CLAUDE.md`：界面动工前先经 OpenDesign 出设计；新功能自觉补三端 e2e。
+- 常用命令：`openspec list --specs` 列出规范，`openspec validate <name>` 校验，`/openspec-propose` 发起变更提案。
+- 会话收尾有 Stop hook 守卫（`.claude/settings.json` → `.claude/hooks/spec-sync-guard.mjs`）：改动映射到 spec 的代码但未同步 spec 时拦截，映射表在该脚本 `CODE_SPEC_MAP` 维护。
 
 ---
 

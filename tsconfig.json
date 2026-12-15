@@ -4,6 +4,7 @@
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "jsx": "react-jsx",
@@ -11,7 +12,8 @@
       "@/*": ["./src/*"],
       "@ouonnki/cms-core": ["./packages/cms-core/src/index.ts"],
       "@ouonnki/cms-core/m3u8": ["./packages/cms-core/src/m3u8/index.ts"],
-      "@ouonnki/cms-core/source": ["./packages/cms-core/src/source/index.ts"]
+      "@ouonnki/cms-core/source": ["./packages/cms-core/src/source/index.ts"],
+      "@ouonnki/persistence-core": ["./packages/persistence-core/src/index.ts"]
     },
     "types": ["node"],
     "skipLibCheck": true,
@@ -21,5 +23,5 @@
     "noFallthroughCasesInSwitch": true,
     "noEmit": true
   },
-  "include": ["src", "vite.config.ts", "functions", "netlify"]
+  "include": ["src", "vite.config.ts", "api", "functions", "netlify"]
 }

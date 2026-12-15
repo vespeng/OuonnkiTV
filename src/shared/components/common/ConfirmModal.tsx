@@ -1,11 +1,16 @@
+import { Trash2 } from 'lucide-react'
+import type { RefObject } from 'react'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/shared/components/ui/dialog'
-import { Button } from '@/shared/components/ui/button'
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from '@/shared/components/ui/alert-dialog'
 
 interface ConfirmModalProps {
   isOpen: boolean
@@ -16,6 +21,7 @@ interface ConfirmModalProps {
   confirmText?: string
   cancelText?: string
   isDestructive?: boolean
+  returnFocusRef?: RefObject<HTMLElement | null>
 }
 
 export const ConfirmModal = ({
@@ -27,31 +33,39 @@ export const ConfirmModal = ({
   confirmText = '确认',
   cancelText = '取消',
   isDestructive = false,
-}: ConfirmModalProps) => {
-  return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="h-fit">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <div className="py-2">
-          <p className="text-muted-foreground text-sm">{description}</p>
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            {cancelText}
-          </Button>
-          <Button
-            variant={isDestructive ? 'destructive' : 'default'}
-            onClick={() => {
-              onConfirm()
-              onClose()
-            }}
-          >
-            {confirmText}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
+  returnFocusRef,
+}: ConfirmModalProps) => (
+  <AlertDialog
+    open={isOpen}
+    onOpenChange={open => {
+      if (!open) onClose()
+    }}
+  >
+    <AlertDialogContent
+      size="sm"
+      className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      onCloseAutoFocus={event => {
+        if (returnFocusRef?.current?.isConnected) {
+          event.preventDefault()
+          returnFocusRef.current.focus()
+        }
+      }}
+    >
+      <AlertDialogHeader>
+        {isDestructive && (
+          <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20">
+            <Trash2 />
+          </AlertDialogMedia>
+        )}
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel variant="outline">{cancelText}</AlertDialogCancel>
+        <AlertDialogAction variant={isDestructive ? 'destructive' : 'default'} onClick={onConfirm}>
+          {confirmText}
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+)

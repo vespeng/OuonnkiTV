@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback } from 'react'
 import { toast } from 'sonner'
+import { Button } from '@/shared/components/ui/button'
 import { StatusTabs } from '../components/StatusTabs'
 import { FavoritesSortControl } from '../components/FavoritesSortControl'
 import { FavoritesGrid } from '../components/ui/favoritesGrid'
@@ -9,6 +10,8 @@ import { usePortalToSidebarInset } from '@/shared/hooks/usePortalToSidebarInset'
 import { useTmdbEnabled } from '@/shared/hooks/useTmdbMode'
 import { FavoriteWatchStatus } from '../types/favorites'
 import { NoResultIcon } from '@/shared/components/icons'
+import { useSeriesUpdates, useWatching } from '@/features/history/hooks/useSeriesUpdates'
+import { RefreshCw } from 'lucide-react'
 import {
   DEFAULT_FAVORITE_SORT_VALUE,
   FAVORITE_SORT_OPTIONS,
@@ -49,6 +52,10 @@ export default function FavoritesView() {
   }, [filterOptions.sortBy, filterOptions.sortOrder])
 
   const tmdbEnabled = useTmdbEnabled()
+  const { targets, refresh } = useWatching()
+  const refreshing = useSeriesUpdates(state =>
+    [...targets.values()].some(target => state.updates[target.key]?.loading),
+  )
 
   // 当前显示的收藏列表（根据 TMDB 模式和状态标签筛选）
   const displayFavorites = useMemo(() => {
@@ -76,8 +83,10 @@ export default function FavoritesView() {
   const handleTabChange = useCallback(
     (status: FavoriteWatchStatus | 'all') => {
       setActiveTab(status)
+      setSelectedIds(new Set())
+      setStoreSelectedIds(new Set())
     },
-    [],
+    [setStoreSelectedIds],
   )
 
   // 切换排序方案
@@ -119,14 +128,16 @@ export default function FavoritesView() {
     const idsToDelete = Array.from(selectedIds)
     removeFavorites(idsToDelete)
     setSelectedIds(new Set())
+    setStoreSelectedIds(new Set())
+    setSelectionMode(false)
     toast.success(`已删除 ${idsToDelete.length} 个收藏`)
-  }, [selectedIds, removeFavorites])
+  }, [selectedIds, removeFavorites, setStoreSelectedIds])
 
   const hasContent = displayFavorites.length > 0
   const isAllSelected = selectedIds.size === displayFavorites.length && displayFavorites.length > 0
 
   return (
-    <div className="min-h-full">
+    <div className={`min-h-full ${selectionMode ? 'pb-44 md:pb-24' : ''}`}>
       {/* 页面头部 */}
       <header className="border-border bg-sidebar/80 sticky top-0 z-20 border-b backdrop-blur-md">
         <div className="px-4 py-1.5 md:py-2">
@@ -141,17 +152,36 @@ export default function FavoritesView() {
                 )}
               </div>
             </div>
-            <div className="order-3 w-full md:order-none md:ml-auto md:flex md:w-[min(58vw,760px)] md:justify-end">
-              <StatusTabs currentStatus={activeTab} onStatusChange={handleTabChange} stats={stats} />
+            <div className="order-3 w-full md:order-none md:ml-auto md:flex md:w-auto md:justify-end">
+              <StatusTabs
+                currentStatus={activeTab}
+                onStatusChange={handleTabChange}
+                stats={stats}
+              />
             </div>
+            <Button
+              variant={selectionMode ? 'ghost' : 'outline'}
+              size="sm"
+              className="h-11 min-w-11 px-3 md:h-8"
+              disabled={!hasContent && !selectionMode}
+              onClick={toggleSelectionMode}
+            >
+              {selectionMode ? '完成' : '编辑'}
+            </Button>
           </div>
         </div>
       </header>
 
       {/* 主内容区域 */}
       <main className="px-4 py-6">
-        <div className="mb-4 flex items-center">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <FavoritesSortControl value={activeSortValue} onChange={handleSortChange} />
+          {!selectionMode && displayFavorites.some(item => targets.has(item.id)) && (
+            <Button variant="outline" size="sm" disabled={refreshing} onClick={() => refresh(true)}>
+              <RefreshCw aria-hidden="true" className={refreshing ? 'size-4 animate-spin' : 'size-4'} />
+              {refreshing ? '检查中…' : '刷新在看'}
+            </Button>
+          )}
         </div>
         {!hasContent ? (
           <div className="flex flex-col items-center justify-center py-32">
@@ -169,6 +199,7 @@ export default function FavoritesView() {
         ) : (
           <FavoritesGrid
             favorites={displayFavorites}
+            watching={targets}
             selectedIds={selectedIds}
             onSelectionChange={selected => {
               setSelectedIds(selected)

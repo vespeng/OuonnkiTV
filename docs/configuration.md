@@ -1,12 +1,14 @@
 # 配置管理
 
-OuonnkiTV 支持通过环境变量预定义应用的默认配置。当用户点击 **设置** → **关于项目** → **配置操作** → **恢复默认配置** 时，应用将重置为这些预定义的默认值。
+OuonnkiTV 支持通过环境变量预定义应用的默认配置。当用户点击 **设置** → **个人配置** → **恢复默认** → **恢复默认配置** 时，应用将重置为这些预定义的默认值。
 
 ---
 
 ## 环境变量参考
 
-所有配置均使用 `OKI_` 前缀。Docker 镜像在容器启动时读取；Vercel、Cloudflare Pages、Netlify 在构建时读取；本地开发在 Vite 启动时读取。
+公开的前端配置使用 `OKI_` 前缀。Docker 镜像在容器启动时读取，Vercel、Cloudflare Pages、Netlify 在构建时读取，本地开发在 Vite 启动时读取。
+
+[服务端持久化变量](#服务端持久化变量)由 Docker 容器或各平台的函数在运行时读取，不能加 `OKI_` 前缀。
 
 | 变量名                      | 必需 | 说明                                                                        |
 | --------------------------- | ---- | --------------------------------------------------------------------------- |
@@ -17,6 +19,34 @@ OuonnkiTV 支持通过环境变量预定义应用的默认配置。当用户点�
 | `OKI_ACCESS_PASSWORD`       | 否   | 访问密码（留空则公开访问）                                                  |
 | `OKI_DISABLE_ANALYTICS`     | 否   | 设为 `true` 禁用 Vercel Analytics（Docker 等非 Vercel 部署建议设为 `true`） |
 | `OKI_INITIAL_CONFIG`        | 否   | 完整 JSON 配置（包含设置、视频源、订阅等导出数据）                          |
+| `OKI_UPDATE_MANIFEST_URL`   | 否   | 上游更新检测的 changelog.json 地址（详见[上游更新检测](#-上游更新检测)）    |
+
+### 服务端持久化变量
+
+Docker 配置前两项即可同步到 `/data` 数据卷。Vercel、Cloudflare Pages 和 Netlify 需要全部四项，同步到 [Upstash Redis](./deployment.md#serverless-持久化配置)。请在平台后台保存这些值，不要写入前端配置或提交到仓库。
+
+| 变量名                    | 必需     | 说明                                                                    |
+| ------------------------- | -------- | ----------------------------------------------------------------------- |
+| `ADMIN_PASSWORD_HASH`     | 启用时是 | 管理员密码哈希，格式 `pbkdf2$<迭代次数>$<盐hex>$<哈希hex>`，用生成脚本产生，禁止手写明文 |
+| `SESSION_SECRET`          | 启用时是 | 会话签名密钥，64 位十六进制随机串；两者必须同时配置                     |
+| `UPSTASH_REDIS_REST_URL`  | Serverless 启用时是 | Upstash Redis REST 地址（HTTPS），也识别 `KV_REST_API_URL` |
+| `UPSTASH_REDIS_REST_TOKEN`| Serverless 启用时是 | 对应数据库的 REST 读写令牌，也识别 `KV_REST_API_TOKEN` |
+
+**生成方式：**
+
+```bash
+pnpm build
+node scripts/generate-admin-hash.mjs   # 交互式生成 ADMIN_PASSWORD_HASH
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"  # SESSION_SECRET
+```
+
+**安全说明：**
+
+- 缺少所在平台必需的变量时，应用保持本地模式。填写哈希时请完整保留其中的 `$` 字符。
+- Redis 地址和令牌必须成对配置。只有两个 `UPSTASH_REDIS_REST_*` 变量都为空时，才读取 `KV_REST_API_*` 这一组。
+- 同步账号与前端访问密码 `OKI_ACCESS_PASSWORD` 相互独立。首次登录时留空账号并输入管理员密码，即可在「个人配置」中[管理家庭成员](household.md)。
+- Session Cookie 为 HttpOnly + SameSite=Lax；HTTPS 反代下自动附加 Secure。明文 HTTP 部署下 Cookie 可被同网络嗅探，生产环境建议 TLS 反代。
+- 更换 `ADMIN_PASSWORD_HASH` 后所有已登录会话立即失效，需要重新登录。
 
 ### 默认视频源（`OKI_INITIAL_VIDEO_SOURCES`）
 
@@ -38,7 +68,7 @@ OKI_INITIAL_VIDEO_SOURCES=https://example.com/sources.json
 
 ### 完整配置导入（`OKI_INITIAL_CONFIG`）
 
-使用 `OKI_INITIAL_CONFIG` 可一次性导入完整配置（包含所有应用设置、视频源和订阅），格式与应用内「导出个人配置」生成的 JSON 一致。`videoSources` 也可直接填写返回视频源 JSON 数组的远程 URL。
+使用 `OKI_INITIAL_CONFIG` 可一次性导入应用设置、视频源和订阅。`videoSources` 也可直接填写返回视频源 JSON 数组的远程 URL。部署时只使用配置字段，个人收藏、观看进度和搜索历史请通过[个人备份](usage.md#数据迁移)恢复，避免放入会发送给浏览器的公开环境变量。
 
 ```env
 OKI_INITIAL_CONFIG='{"settings":{...},"videoSources":[...],"meta":{...}}'
@@ -56,7 +86,7 @@ OKI_INITIAL_CONFIG='{"settings":{...},"videoSources":"https://example.com/source
 
 ### 操作指南
 
-1. **导出模版**：在应用中配置好理想状态，点击 **导出个人配置** → **导出为文本**
+1. **导出模版**：在应用中配置好理想状态，点击 **设置** → **个人配置** → **导出配置** → **复制文本**
 2. **设置变量**：将复制的 JSON 内容赋值给 `OKI_INITIAL_CONFIG` 环境变量
 3. **应用配置**：根据部署方式使变量生效
    - **Docker Compose**：`docker-compose up -d --force-recreate`
@@ -66,6 +96,23 @@ OKI_INITIAL_CONFIG='{"settings":{...},"videoSources":"https://example.com/source
    - **Netlify**：在 Site settings → Environment variables 中添加，触发重新部署
    - **本地开发**：写入 `.env` 文件后重启 `pnpm dev`
 4. **恢复默认**：执行「恢复默认配置」，应用将加载该 JSON 中的状态
+
+### 上游更新检测（`OKI_UPDATE_MANIFEST_URL`）
+
+配置后，应用启动时会请求该地址的 changelog.json；若远端版本号高于当前部署版本，页面顶部显示更新横幅（可按版本关闭）。未配置则完全不发起请求。
+
+**官方镜像（docker-compose 默认已启用）：**
+
+```env
+OKI_UPDATE_MANIFEST_URL=https://raw.githubusercontent.com/Ouonnki/OuonnkiTV/main/changelog.json
+```
+
+**说明：**
+
+- manifest 格式与仓库根的 `changelog.json` 一致，仅需 `releases[0].version` 字段即可工作
+- 目标地址需允许跨域访问（`raw.githubusercontent.com` 满足）
+- **Fork 部署**：建议置空该变量（Docker Compose 用 `-` 语法，显式置空可透传关闭检测），或指向自己 fork 的 changelog.json，避免收到上游的更新提示
+- 检测失败（超时 5 秒、网络错误、格式错误）静默处理，不影响任何本地功能
 
 ---
 
@@ -104,8 +151,8 @@ OKI_TMDB_IMAGE_BASE_URL=https://image.tmdb.org/t/p/
 
 如果未配置环境变量 Token，可以在运行时手动配置：
 
-1. 进入 **设置** → **系统设置** → **系统行为**
-2. 在「TMDB API Token」输入框中输入你的 Token
+1. 进入 **设置** → **系统设置** → **TMDB 智能服务**
+2. 在「TMDB API Token」输入框中输入你的 Token（仅在未配置环境变量 Token 时显示）
 3. （可选）在「TMDB API Base URL / TMDB 图片 Base URL」中填写自定义地址
 4. 开启「TMDB 智能模式」开关
 

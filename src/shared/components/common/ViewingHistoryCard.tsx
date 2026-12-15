@@ -1,6 +1,5 @@
 import { Play } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
-import type { MouseEvent } from 'react'
 import { NavLink } from 'react-router'
 import { AspectRatio } from '@/shared/components/ui/aspect-ratio'
 import { Checkbox } from '@/shared/components/ui/checkbox'
@@ -65,12 +64,6 @@ export function ViewingHistoryCard({
 
   const handleSelect = () => {
     onToggleSelect?.(item)
-  }
-
-  const handleCardClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!selectionMode) return
-    event.preventDefault()
-    handleSelect()
   }
 
   const posterCardContent = (
@@ -208,21 +201,27 @@ export function ViewingHistoryCard({
     </div>
   )
 
+  const content = mobileListLayout ? (
+    <>
+      <div className="md:hidden">{mobileListCardContent}</div>
+      <div className="hidden md:block">{posterCardContent}</div>
+    </>
+  ) : (
+    posterCardContent
+  )
+
+  // 编辑模式下渲染普通容器而非链接：锚点默认行为会劫持勾选框与卡片点击
+  if (selectionMode) {
+    return (
+      <div className={cn('block', className)} aria-pressed={selected} onClick={handleSelect}>
+        {content}
+      </div>
+    )
+  }
+
   return (
-    <NavLink
-      to={getPlayPath(item)}
-      className={cn('block', className)}
-      onClick={handleCardClick}
-      aria-pressed={selectionMode ? selected : undefined}
-    >
-      {mobileListLayout ? (
-        <>
-          <div className="md:hidden">{mobileListCardContent}</div>
-          <div className="hidden md:block">{posterCardContent}</div>
-        </>
-      ) : (
-        posterCardContent
-      )}
+    <NavLink to={getPlayPath(item)} className={cn('block', className)}>
+      {content}
     </NavLink>
   )
 }

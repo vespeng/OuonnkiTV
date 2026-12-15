@@ -63,12 +63,60 @@ docker-compose up -d --build
 docker-compose up -d --force-recreate
 ```
 
+### 服务端持久化（可选）
+
+Docker 部署支持服务端持久化：收藏、观看历史、搜索历史、设置、视频源与订阅同步到容器 `/data` 数据卷，跨浏览器与跨设备可用。未配置时应用保持本地模式，行为与之前完全一致。
+
+**启用步骤：**
+
+1. 生成管理员密码哈希：
+
+   ```bash
+   pnpm build  # 确保 packages/persistence-core 已构建
+   printf '<你的管理密码>\n<你的管理密码>\n' | node scripts/generate-admin-hash.mjs
+   # 或交互式运行：node scripts/generate-admin-hash.mjs
+   ```
+
+2. 生成随机会话密钥：
+
+   ```bash
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+   ```
+
+3. 将两个变量加入 `.env` 或 Compose `environment`：
+
+   ```env
+   ADMIN_PASSWORD_HASH=pbkdf2$100000$...$...
+   SESSION_SECRET=<64 位十六进制随机串>
+   ```
+
+   这两个变量是服务端秘密，不使用 `OKI_` 前缀，不会进入前端构建产物。两者必须同时配置，缺一不启用。
+
+4. 重建容器：
+
+   ```bash
+   docker-compose up -d --force-recreate
+   ```
+
+5. 打开应用「设置 → 个人配置 → 数据同步」，使用管理员密码登录。登录后首次同步会自动把本地数据上传到服务端；此后收藏、观看历史、搜索历史、设置、视频源与订阅的修改会自动后台同步，标签页回到前台时也会拉取其他设备的更新。
+
+**数据与备份：**
+
+- 管理员状态保存在 `ouonnkitv-data` 卷的 `persistence/admin/state.json`。启用[家庭账号](household.md)后，成员目录和每个成员的数据分别保存在 `persistence/` 下的独立目录。迁移整个家庭时请备份完整数据卷。
+- 容器更新、重建均不丢数据；删除数据卷 `docker volume rm ouonnkitv-data` 才会清空。
+- 备份即拷贝该卷；恢复时放回原路径并重建容器。
+- 单个状态文档上限 2 MiB，超限时应用会提示清理历史或导出备份。
+
+**回滚：** 清空这两个环境变量并重建容器即回到本地模式；`/data` 卷保留，重新配置后可继续使用。
+
+**安全提示：** Session Cookie 为 HttpOnly + SameSite=Lax；HTTPS 反代部署时自动附加 Secure。明文 HTTP 部署下 Cookie 可被同网络嗅探，生产环境建议配置 TLS 反向代理。管理员密码与前端访问密码（`OKI_ACCESS_PASSWORD`）相互独立、同时生效。
+
 ### 方式二：预构建镜像（快速启动）
 
 提供 Docker Hub 和 GitHub Container Registry 两个镜像源：
 
 ```bash
-# Docker Hub（推荐国内用户，替换为当前官方发布账号）
+# Docker Hub（推荐国内用户）
 docker pull archiewang0307/ouonnkitv:latest
 docker run -d --name ouonnkitv -p 3000:80 \
   -e 'OKI_INITIAL_VIDEO_SOURCES=[{"name":"示例源","url":"https://api.example.com","isEnabled":true}]' \
@@ -86,11 +134,14 @@ docker run -d --name ouonnkitv -p 3000:80 \
 
 **可用镜像标签：**
 
-| 标签           | 说明                      |
-| -------------- | ------------------------- |
-| `latest`       | main 分支最新构建         |
-| `main`         | main 分支每次推送自动生成 |
-| `main-abc1234` | 带 7 位提交哈希的精确标签 |
+| 标签             | 说明                            |
+| ---------------- | ------------------------------- |
+| `X.Y.Z`（如 2.6.0） | 对应版本 tag 的构建          |
+| `X.Y`（如 2.6）   | 同一小版本的最新 patch 构建   |
+| `latest`         | 最新版本 tag 的构建             |
+| `sha-abc1234`    | 带 7 位提交哈希的精确标签       |
+
+镜像仅在推送 `v*.*.*` 版本 tag 时构建（见 `.github/workflows/ci-cd.yml`），不随 main 分支推送生成标签。
 
 预构建镜像支持全部 `OKI_*` 环境变量。可用 `-e`、`--env-file` 或 Compose 的 `environment` 传入；修改后必须删除并重建容器，不能只执行 `docker restart`。
 
@@ -137,7 +188,11 @@ services:
 | Netlify                 | **不影响**：仍在构建时读取                             | 保存变量后重新部署                      |
 | 本地开发                | **不影响**：仍从 `.env` 读取                           | 重启 `pnpm dev`                         |
 
+上表适用于前端公开配置。服务端持久化由容器或函数在运行时读取配置。Docker 使用数据卷，Vercel、Cloudflare Pages 和 Netlify 使用 [Upstash Redis](#serverless-持久化配置)。单独运行 `pnpm dev` 时保持本地模式。
+
 Docker 运行时配置优先于镜像中可能存在的构建时配置；其他部署没有运行时配置文件时，自动回退到 Vite 构建时环境变量。
+
+上游更新检测的 `OKI_UPDATE_MANIFEST_URL` 同样遵循该规则：Docker 在容器启动时读取（docker-compose.yml 已默认指向上游 changelog.json），其他部署在构建时读取，详见[配置管理](./configuration.md#-上游更新检测)。
 
 ---
 
@@ -159,7 +214,33 @@ Docker 运行时配置优先于镜像中可能存在的构建时配置；其他�
 5. （可选）配置环境变量（参考 [配置管理](./configuration.md)，TMDB Token 申请参考 [TMDB API Key 申请指南](./tmdb-key.md)）
 6. 点击 "Deploy" 开始部署
 
-> 新版不影响 Vercel。环境变量仍在构建时注入，修改后必须重新部署。
+> 修改环境变量后请重新部署。需要跨设备同步时，按下方说明配置持久化。
+>
+> 本仓库默认只在发版 tag（`v*.*.*`）时触发 Vercel 生产部署（`vercel.json` 中 `git.deploymentEnabled: false`）。Fork 或自行导入后若希望跟随推送自动部署，删除该配置或设为 `true`。
+
+## Serverless 持久化配置
+
+Vercel、Cloudflare Pages、Netlify 均可选用 Upstash Redis。未配置时保留本地模式。生产站点、测试站点和不同管理员应使用独立数据库，复用同一个数据库会共享同步数据和登录限流记录。
+
+1. 在 [Upstash 控制台](https://console.upstash.com/) 创建 Redis 数据库，复制 HTTPS REST 地址和读写令牌，分别用作 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN`。Vercel 也可从项目 Storage 集成 Upstash for Redis，自动注入的 `KV_REST_API_URL` 和 `KV_REST_API_TOKEN` 可直接使用。
+2. 按[配置指南](./configuration.md#服务端持久化变量)生成 `ADMIN_PASSWORD_HASH` 和 `SESSION_SECRET`。将完整哈希（包括所有 `$` 字符）和随机会话密钥与两项 Redis 凭据一起配置在对应平台。不要加 `OKI_` 前缀。
+
+   | 平台 | 配置位置 |
+   | --- | --- |
+   | Vercel | 项目 Settings → Environment Variables，选择目标部署环境。 |
+   | Cloudflare Pages | 项目 Settings → Variables and Secrets，选择 Production 或 Preview，使用 [Encrypt 保存秘密](https://developers.cloudflare.com/pages/functions/bindings/#secrets)。 |
+   | Netlify | 项目 Environment variables，选择目标部署环境，作用域需包含 [Functions](https://docs.netlify.com/build/functions/environment-variables/) 或全部作用域。 |
+
+3. 保存后重新部署，打开站点的 `/api/storage-status`。正常应返回 `configured: true`、`available: true` 和 `driver: "upstash-redis"`。如果返回 HTML 或 404，检查是否同时部署了函数。若 `configured` 为 false，检查函数是否能读取四个变量。若只有 `available` 为 false，检查 Redis 地址、令牌和网络连接。
+4. 使用 HTTPS 打开「设置 → 个人配置 → 数据同步」，输入生成哈希时使用的密码。首次登录会合并本地和服务端数据，之后自动同步。可在另一浏览器登录同一站点确认收藏和历史已恢复。
+
+**数据与备份：**
+
+- Upstash Redis 按用户保存状态，每份文档上限 2 MiB。管理员使用 `oki:sync:admin:state`，家庭成员分别使用 `oki:sync:<成员 ID>:state`。
+- 家庭迁移需要一并备份成员目录 `oki:sync:_oki_household_v1:state` 和各账号的状态。请妥善保管包含密码哈希和源配置的备份。管理员或本地访客也可以通过[个人备份](usage.md#数据迁移)迁移自己的观看记录。
+- 登录限流与同步状态共用同一 Redis（限流 key `oki:sync:ratelimit:*`，15 分钟窗口 5 次失败自动封禁）。
+
+**回滚：** 删除 `ADMIN_PASSWORD_HASH` 与 `SESSION_SECRET` 并 Redeploy 即回到本地模式；Redis 数据保留，重新配置后可继续使用。
 
 ---
 
@@ -177,9 +258,9 @@ Docker 运行时配置优先于镜像中可能存在的构建时配置；其他�
    - **Build output directory**: `dist`
 6. 点击 **Save and Deploy**
 
-> 📘 环境变量配置参考 [配置管理](./configuration.md)
->
-> 新版不影响 Cloudflare Pages。环境变量仍在构建时注入，修改后必须重新部署。
+可选的[服务端持久化](#serverless-持久化配置)使用仓库根目录下的 `functions/api/[[path]].ts`。请从仓库根目录构建并部署 Pages Functions，仅上传 `dist` 静态文件无法提供同步接口。`/proxy` 仍由原函数处理。
+
+[Pages Functions](https://developers.cloudflare.com/pages/functions/pricing/) 受 [Workers 套餐资源限制](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)。部署后请实际测试密码登录和常用数据量的同步，存储状态检查只会探测 Redis 连接。
 
 ---
 
@@ -194,9 +275,7 @@ Docker 运行时配置优先于镜像中可能存在的构建时配置；其他�
 3. Netlify 会自动识别配置文件 (`netlify.toml`)，无需手动配置构建命令
 4. 点击 **Deploy site**
 
-> 📘 环境变量配置参考 [配置管理](./configuration.md)
->
-> 新版不影响 Netlify。环境变量仍在构建时注入，修改后必须重新部署。
+可选的[服务端持久化](#serverless-持久化配置)由 `netlify/functions/persistence.ts` 声明状态、认证、家庭成员和同步接口，无需额外重写规则。保留 `netlify.toml` 中的函数目录与 `/proxy` 规则。
 
 ---
 
@@ -204,8 +283,8 @@ Docker 运行时配置优先于镜像中可能存在的构建时配置；其他�
 
 **环境要求：**
 
-- Node.js >= 20.0.0
-- pnpm >= 9.15.4
+- Node.js >= 22.19.0
+- pnpm >= 10
 
 **启动步骤：**
 
@@ -236,18 +315,19 @@ pnpm preview     # 预览，访问 http://localhost:4173
 
 ### Vercel 更新
 
-Vercel 部署的项目会自动跟踪 GitHub 仓库变化：
+Vercel 的 Git 自动部署默认关闭，生产环境只随发版更新：
 
-1. **自动更新**：每次推送到主分支时自动重新部署
+1. **发版更新**：推送 `v*.*.*` tag 后，GitHub Actions 调用 Vercel Deploy Hook 重新部署生产分支
 2. **手动更新**：进入 Vercel 项目控制台 → Deployments → 点击 "Redeploy"
+
+发版前在 GitHub 仓库 Settings → Secrets and variables → Actions 中添加 `VERCEL_DEPLOY_HOOK`：打开 Vercel 项目 Settings → Git → Deploy Hooks，新建指向生产分支（通常是 `main`）的 Hook，复制生成的 URL。未配置该 secret 时发版流程会跳过 Vercel 部署并输出提示。
 
 ### Docker 更新
 
 **Docker Compose 方式：**
 
 ```bash
-docker-compose pull
-docker-compose up -d
+docker-compose up -d --build
 ```
 
 **预构建镜像方式：**
