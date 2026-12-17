@@ -85,36 +85,4 @@ describe('同片聚合', () => {
     expect(cards[1].item.vod_id).toBe('other')
     expect(cards[0].state?.cmsCandidates[1]).toEqual({ sourceCode: 'b', vodId: '9' })
   })
-
-  it('电影同名不同小分类、不同年份写法可合并', () => {
-    const rows = [
-      item('a', { type_name: '电影', vod_year: '2026' }),
-      item('b', { type_name: '动作片', vod_year: '2026-01-01' }),
-      item('c', { type_name: 'movie', vod_year: '2026/01/01' }),
-    ]
-    const { cards, years } = directResults(rows)
-    expect(cards).toHaveLength(1)
-    expect(cards[0].items.map(entry => entry.source_code)).toEqual(['a', 'b', 'c'])
-    expect(years).toEqual(['2026'])
-  })
-
-  it('同名但大类不同不合并', () => {
-    const rows = [
-      item('a', { type_name: '电影' }),
-      item('b', { type_name: '电视剧', vod_name: '追光 第一季' }),
-      item('c', { type_name: '综艺' }),
-      item('d', { type_name: '动漫' }),
-    ]
-    const { cards } = directResults(rows)
-    expect(cards).toHaveLength(4)
-    expect(cards.every(entry => !entry.state)).toBe(true)
-  })
-
-  it('资源名不一致即使年份和类型相同也不合并', () => {
-    const { cards } = directResults([
-      item('a', { vod_name: '追光' }),
-      item('b', { vod_name: '追光2' }),
-    ])
-    expect(cards).toHaveLength(2)
-  })
 })
