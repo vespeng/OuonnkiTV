@@ -93,4 +93,18 @@ describe('视频源 API URL 构建', () => {
     expect(url).toBe('https://media.example.com/custom/search?wd=xx')
     expect(url).not.toContain('/api.php/provide/vod')
   })
+
+  it('源地址自带 token 参数时仍拼出正确路径且保留 wd', () => {
+    const url = buildSearchUrl('https://source.example?token=abc', '复仇者联盟 5')
+    expect(url.startsWith('https://source.example/api.php/provide/vod/?')).toBe(true)
+    expect(url).toContain('token=abc')
+    expect(url).toContain(`wd=${encodeURIComponent('复仇者联盟5')}`)
+  })
+
+  it('去掉中文与数字之间的分隔空格，避免源站按带空格关键词匹配失败', () => {
+    const url = buildSearchUrl('https://source.example', '复仇者联盟 5')
+    expect(url).toContain(`wd=${encodeURIComponent('复仇者联盟5')}`)
+    expect(url).not.toContain('%20')
+    expect(buildSearchUrl('https://source.example', 'Spider Man')).toContain('wd=Spider+Man')
+  })
 })

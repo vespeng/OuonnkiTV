@@ -50,6 +50,17 @@ export function buildApiUrl(
 }
 
 /**
+ * 采集站标题通常不含空格。去掉中文/数字之间用户输入的分隔空格，
+ * 避免 wd 因带空格无法命中标题，源站转而返回默认列表。
+ */
+function normalizeSearchKeyword(query: string): string {
+  return query
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/([\u3400-\u9fff\d])\s+(?=[\u3400-\u9fff\d])/g, '$1')
+}
+
+/**
  * 构建搜索URL
  */
 export function buildSearchUrl(
@@ -59,14 +70,25 @@ export function buildSearchUrl(
   apiConfig: ApiPathConfig = DEFAULT_API_CONFIG,
   sourceApiConfig?: Partial<ApiPathConfig>,
 ): string {
-  const pageParam = page > 1 ? `&pg=${page}` : ''
-  const overridePath = sourceApiConfig?.search?.path
-  return buildApiUrl(
-    baseUrl,
-    apiConfig.search.path,
-    encodeURIComponent(query) + pageParam,
-    overridePath ? { search: overridePath } : undefined,
-  )
+  const template = sourceApiConfig?.search?.path ?? apiConfig.search.path
+  // 源地址可能自带 token 等查询参数，必须先与路径分离，否则路径会被拼进参数值导致 wd 失效。
+  const [base, baseQuery = ''] = baseUrl.split('#')[0].split(/\?(.*)/)
+  const [endpoint, search] = buildApiUrl(base, template, '').split(/\?(.*)/)
+  const params = new URLSearchParams(baseQuery)
+  const defaults = new URLSearchParams(search)
+  // 自定义模板末尾的空值参数即为关键词占位符（可能是 wd、keyword 等）。
+  let placeholder = 'wd'
+  for (const [key, value] of defaults) {
+    if (value) {
+      params.set(key, value)
+    } else {
+      placeholder = key
+    }
+  }
+  params.set(placeholder, normalizeSearchKeyword(query))
+  params.delete('pg')
+  if (page > 1) params.set('pg', String(page))
+  return `${endpoint}?${params}`
 }
 
 /**
